@@ -1,175 +1,55 @@
-# Bonfire — Equine Training Insights 🔥🐎
+# Bonfire — Equine Training Insights
 
-**An independent Python dashboard for deeper analysis and visualization of equine training data exported from Garmin Blaze.**
+Bonfire is an independent Python dashboard for exploring training sessions exported from Garmin Blaze. It uses Dash, Plotly, Pandas and Dash AG Grid to show session metrics, inferred gait, heart rate and stride observations.
 
-> 🚧 **Work in Progress** — Bonfire is an ongoing personal data analytics project. The current version provides initial visualizations of heart rate, stride patterns, gait, and training intensity. Features and functionality are still being developed.
+## Get started
 
-## About the Project
-
-Garmin Blaze provides data about equine training sessions. Bonfire explores how these exported measurements can be visualized and analyzed in more detail, helping uncover relationships between different aspects of a horse's training.
-
-Rather than replacing the existing Garmin application, Bonfire aims to provide an additional analytical perspective through interactive visualizations and comparisons between heart rate, stride patterns, and gait.
-
-The dashboard is built with **Python, Dash, Plotly, and Pandas** and runs locally on your computer.
-
-## Current Features
-
-The current implementation includes:
-
-* **Training overview** — Displays the horse's name, activity type, session duration, maximum heart rate, and distance.
-* **Stride and gait analysis** — Visualizes gait patterns over the course of a training session.
-* **Heart rate analysis** — Displays heart rate over time, with line colors representing different heart rate zones.
-* **Heart rate and gait comparison** — Colors individual gait observations according to the corresponding heart rate zone to explore the relationship between gait and training intensity.
-* **Heart rate zone distribution by gait** — Uses donut charts to summarize the distribution of heart rate zones for each gait category.
-* **Session data table** — Provides an interactive table of stride-related observations, with sorting and filtering.
-
-## Preview
-
-*Additional Screenshots of the dashboard will be added here as development progresses.*
-
-<img src="assets/dashboard-overview.png" alt="Bonfire dashboard overview" style="width:1000; height:auto;">
-<img src="assets/gait-heart-rate-analysis.png" alt="Gait and heart rate analysis" style="width:1000; height:auto;">
-<img src="assets/zone-distribution-gait.png" alt="Heart Rate Zone Distribution by Gait" style="width:1000; height:auto;">
-
-## Technology Stack
-
-| Technology   | Purpose                                    |
-| ------------ | ------------------------------------------ |
-| Python       | Data processing and application logic      |
-| Pandas       | Data loading, transformation, and analysis |
-| Plotly       | Interactive data visualizations            |
-| Dash         | Interactive web dashboard                  |
-| Dash AG Grid | Tabular data exploration                   |
-| HTML and CSS | Dashboard layout and styling               |
-
-## Getting Started
-
-### Prerequisites
-
-* Python 3.11 or newer for the pinned dependencies. The foundation was verified with Python 3.15.
-* pip
-* A compatible CSV export from Garmin Blaze
-
-### 1. Clone the repository
+Use Python 3.11 or newer. The v0.2 workflow was verified with Python 3.12.
 
 ```bash
 git clone https://github.com/syn4qat/bonfire-equine-training-insights.git
 cd bonfire-equine-training-insights
-```
-
-### 2. Create a virtual environment
-
-```bash
 python -m venv .venv
-```
-
-Activate it:
-
-**Windows**
-
-```bash
-.venv\Scripts\activate
-```
-
-**macOS / Linux**
-
-```bash
 source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
 python -m pip install -r requirements.txt
-```
-
-### 4. Prepare the data
-
-Place a compatible CSV file at:
-
-```text
-data/TimeSeriesData.csv
-```
-
-The application reads this file at startup. The default path is resolved from the project directory. The dataset must contain the expected columns and follow the data structure used by the application.
-
-### 5. Run the dashboard
-
-```bash
 python app.py
 ```
 
-Open the local URL printed in the terminal, typically `http://127.0.0.1:8050`.
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`. Open the address printed by Dash, usually `http://127.0.0.1:8050`.
 
-## Project Structure
+1. Choose or drop a Garmin Blaze CSV into **Training session**. Use `tests/fixtures/session.csv` for a synthetic example.
+2. Enter a positive, finite **Maximum heart rate reference (bpm)** and press Enter or leave the field. The boundaries, chart colors and distribution update together. The recorded peak stays tied to the session measurements.
+3. Drop a different file to replace the session. A rejected file clears the previous result and shows the reason.
 
-```text
-bonfire-equine-training-insights/
-├── app.py
-├── bonfire/
-│   ├── data.py
-│   ├── analysis.py
-│   ├── figures.py
-│   └── layout.py
-├── assets/
-├── data/
-│   └── TimeSeriesData.csv
-├── requirements.txt
-└── tests/
-```
+The CSV is sent from the browser to the running Dash process for analysis. Bonfire does not write uploads to disk or send them to an external service. Reloading the page clears the browser's selection.
 
-* `app.py` composes the Dash app. Importing it does not read the CSV. Use `create_app(csv_path=..., zone_reference_bpm=...)` to configure the input and zone reference from Python.
-* `bonfire/data.py` reads exports, and `bonfire/analysis.py` computes session metrics, inferred gait, and zone counts without Dash.
-* `bonfire/figures.py` builds the Plotly charts. `bonfire/layout.py` combines the charts, KPIs, and AG Grid. `assets/style.css` styles the dashboard.
+## Compatible CSV exports
 
-## Run the tests
+Select one comma-separated UTF-8 file of up to 10 MiB. The required headers are `Timestamp`, `Horse Name`, `Activity Type`, `Activity Duration`, `Distance (m)`, `Heart Rate`, and the four stride count columns for `Gallop`, `Canter/Light Gallop`, `Trot/Jog`, and `Walk`. See the synthetic fixture for exact header spelling.
 
-After installing the runtime dependencies, run:
+Each file must identify one horse and activity type. Metadata can be blank on individual rows when the remaining values agree. Each row needs a valid, unique timestamp and a unique elapsed duration in `HH:MM:SS` format with optional fractional seconds. Out-of-order rows are sorted by elapsed duration. Duplicate times and conflicting timestamp/duration order are rejected. Measurements can be missing.
+
+## Reading the dashboard
+
+- **Heart rate zones.** The reference defaults to 216 bpm. The existing boundaries are 50%, 60%, 70%, 80%, and 90% of the reference. Each interval excludes its lower bound and includes its upper bound. Nonpositive, missing and invalid heart rate measurements leave gaps. A line segment takes the zone of its ending observation.
+- **Duration and distance.** Duration is the maximum parsed elapsed duration. Distance is the maximum valid recorded distance, with missing measurements shown as unavailable. Interpretation as total distance depends on the export using a cumulative counter.
+- **Inferred gait.** A complete, nondecreasing pair of stride snapshots supports gait inference. The largest unique positive change determines gait. All-zero changes are labeled “No Stride.” First snapshots, incomplete comparisons, resets and tied maxima are labeled “Unknown.” Rows without any stride counts are omitted from the stride view.
+- **Distribution.** Donuts report the share of valid heart rate observations within each inferred gait. They show missing or invalid readings separately. Sample shares can differ from elapsed-time shares, particularly with irregular sampling.
+
+The visualizations are exploratory. They are not veterinary advice or validated recommendations for a horse's training intensity.
+
+## Develop and test
 
 ```bash
 python -m pip install pytest
+python -m pip check
 python -m pytest
 ```
 
-The tests use synthetic CSV data and a Dash test client. To inspect the running dashboard, start it with `python app.py` and check the KPI row, timelines, zone distributions, and grid sorting and filtering.
+The tests use synthetic CSV data and Dash's HTTP test client. GitHub Actions runs the same suite on Python 3.12. To verify the UI manually, upload the fixture, set the reference to 140 bpm, and check that the first stride observation changes from No Zone to Zone 3. Drop a CSV with missing headers and check that the error replaces the session view. Select the fixture again, try sorting and filtering the stride grid, and resize the browser to a narrow viewport.
 
-## Current Scope and Limitations
+`app.py` composes the application. Python callers can preload a session with `create_app(csv_path=..., zone_reference_bpm=...)`. The `bonfire/` package separates CSV validation, analysis, figures, layout and callbacks. The analysis layer is independent of Dash.
 
-Bonfire is designed specifically for **CSV data exported from Garmin Blaze that matches the expected data structure**. It is not currently a general-purpose equine data analysis tool.
+See the [project status](docs/PROJECT_STATUS.md), [development plan](docs/DEVELOPMENT_PLAN.md), and [changelog](CHANGELOG.md) for limitations and priorities.
 
-* The application currently loads a predefined CSV file rather than allowing users to upload their own files through the dashboard.
-* Heart rate zones default to a 216 bpm reference. Python callers can set the reference when creating the app. The dashboard has no setting for it. The Max Heart Rate card shows the peak recorded in the session.
-* Gait is inferred from changes in cumulative stride counters in export row order. The current algorithm uses the largest delta and treats a zero sum as “No Stride.” Missing snapshots, counter resets, ties, and unordered rows can make the inference unreliable.
-* Gait zone charts count stride observations with a recognized heart rate zone. Their percentages describe samples and may differ from elapsed-time proportions. A gait with no observations gets a “No Data” placeholder.
-* The current distance calculation fills missing measurements with zero. The duration card uses the maximum exported duration string, and the chart labels wrap after an hour. The foundation preserves these calculations for the analytical correctness milestone.
-* GPS-based analysis is not currently a primary feature.
-* The dashboard has not yet been extensively tested against different horses, activities, or export variations.
-
-The visualizations are intended for exploratory analysis and should not be interpreted as veterinary advice or a validated assessment of equine fitness.
-
-## Roadmap
-
-The project is actively evolving. Planned improvements include:
-
-* [ ] **CSV upload** — Allow users to select a compatible export file and update the dashboard dynamically.
-* [ ] **Improved visualizations** — Refine chart layouts, hover information, legends, and presentation.
-* [ ] **Configurable heart rate zones** — Allow users to adjust the maximum heart rate used for zone calculations.
-* [ ] **Multi-session analysis** — Support selecting a folder of training sessions and comparing averages, trends, and session-level statistics.
-* [ ] **Single-session and multi-session modes** — Let users choose between detailed analysis of one session and aggregated analysis across multiple sessions.
-* [ ] **GPS exploration** — Investigate location and route visualizations where GPS data are available.
-* [ ] **Improved input validation** — Provide clear feedback when input files do not match the expected format.
-* [ ] **Code refactoring and testing** — Separate data processing from visualization logic and improve robustness.
-
-## Motivation
-
-This project is an opportunity to explore how data analysis and interactive visualization can provide additional insights into equine training data.
-
-The main focus is not simply displaying individual measurements, but examining relationships between them—for example, how heart rate zones are distributed across different gaits and how training intensity changes throughout a session.
-
-## Disclaimer
-
-Bonfire is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Garmin Ltd. Garmin and Blaze are referenced solely to identify the source and compatibility of the exported data.
-
-## Status
-
-**Active development — contributions, feedback, and suggestions are welcome.**
+Bonfire is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Garmin Ltd. Garmin and Blaze are referenced to identify the compatible data source.
