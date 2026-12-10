@@ -6,17 +6,19 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-from bonfire.analysis import GAITS, SessionAnalysis
+from bonfire.analysis import GAITS, UNKNOWN_GAIT, SessionAnalysis, format_duration
 
 ZONE_COLORS = {
-    "No Zone": "lightgray",
-    "Zone 1": "lightblue",
-    "Zone 2": "lightgreen",
-    "Zone 3": "yellow",
-    "Zone 4": "orange",
-    "Zone 5": "red",
+    "No Zone": "#586c82",
+    "Zone 1": "#2363b5",
+    "Zone 2": "#087969",
+    "Zone 3": "#936000",
+    "Zone 4": "#ba4519",
+    "Zone 5": "#ae2858",
+    "No Data": "#747b83",
 }
-TIME_AXIS = "Activity Duration Axis"
+TIME_AXIS = "Activity Duration in Seconds"
+ELAPSED = "Elapsed Time"
 
 
 @dataclass(frozen=True)
@@ -28,69 +30,139 @@ class DashboardFigures:
 
 
 def build_figures(session: SessionAnalysis) -> DashboardFigures:
-    stride = px.scatter(session.stride_samples, x=TIME_AXIS, y="Gait", color="Gait")
+    samples = session.samples.assign(
+        **{ELAPSED: session.samples["Activity Duration timedelta"].map(format_duration)}
+    )
+    strides = session.stride_samples.assign(**{ELAPSED: samples.loc[session.stride_samples.index, ELAPSED]})
+    strides["Heart Rate Display"] = strides["Heart Rate"].map(
+        lambda value: f"{value:g} bpm" if pd.notna(value) else "Unavailable"
+    )
+    stride = px.scatter(strides, x=TIME_AXIS, y="Gait", custom_data=[ELAPSED])
+    stride.update_traces(
+        marker=dict(color="#087969", size=7, symbol="diamond"),
+        hovertemplate="%{customdata[0]}<br>Inferred gait: %{y}<extra></extra>",
+    )
     gait_heart_rate = px.scatter(
-        session.stride_samples,
-        x=TIME_AXIS,
-        y="Gait",
-        color="Heart Rate Zone",
-        color_discrete_map=ZONE_COLORS,
-        custom_data=["Heart Rate", "Heart Rate Zone"],
+        strides, x=TIME_AXIS, y="Gait", color="Heart Rate Zone",
+        color_discrete_map=ZONE_COLORS, category_orders={"Heart Rate Zone": list(ZONE_COLORS)},
+        custom_data=[ELAPSED, "Heart Rate Display", "Heart Rate Zone"],
+    )
+    gait_heart_rate.update_traces(
+        marker=dict(size=7),
+        hovertemplate=(
+            "%{customdata[0]}<br>Inferred gait: %{y}<br>"
+            "%{customdata[1]} · %{customdata[2]}<extra></extra>"
+        ),
     )
     for figure in (stride, gait_heart_rate):
-        figure.update_yaxes(categoryorder="array", categoryarray=GAITS[::-1], title="Gait")
-        figure.update_xaxes(tickformat="%M:%S", title="Activity Duration")
-
-    gait_heart_rate.update_traces(
-        hovertemplate=(
-            "Time: %{x|%M:%S}<br>"
-            "Gait: %{y}<br>"
-            "Heart Rate Zone: %{customdata[1]}<br>"
-            "Heart Rate: %{customdata[0]} bpm"
-            "<extra></extra>"
+        figure.update_yaxes(
+            categoryorder="array", categoryarray=(*GAITS, UNKNOWN_GAIT)[::-1],
+            title="Inferred gait",
         )
-    )
+        _style_timeline(figure, samples[TIME_AXIS].iloc[-1])
+        if strides.empty:
+            figure.data = ()
+            _empty(figure, "No stride snapshots in this export")
+
     return DashboardFigures(
         stride=stride,
-        heart_rate=_heart_rate_figure(session.samples),
+        heart_rate=_heart_rate_figure(samples),
         gait_heart_rate=gait_heart_rate,
         gait_zones={
-            gait: _gait_zone_figure(gait, session.zone_counts_by_gait.get(gait))
+            gait: _gait_zone_figure(
+                gait,
+                session.zone_counts_by_gait.get(gait),
+                int(session.missing_heart_rates_by_gait.get(gait, 0)),
+            )
             for gait in GAITS
         },
     )
 
 
+def _style_timeline(figure: go.Figure, end_seconds: float) -> None:
+    figure.update_layout(
+        template="plotly_white", height=330,
+        margin=dict(l=12, r=18, t=10, b=14),
+        font=dict(color="#263c3a", family="system-ui, sans-serif"),
+        legend=dict(orientation="h", y=-0.26, title_text=""),
+    )
+    padding = max(end_seconds * 0.02, 0.5)
+    figure.update_xaxes(title="Elapsed time (s)", range=[-padding, end_seconds + padding],
+                        gridcolor="#e8eeed", automargin=True)
+    figure.update_yaxes(gridcolor="#e8eeed", automargin=True)
+
+
 def _heart_rate_figure(samples: pd.DataFrame) -> go.Figure:
     figure = go.Figure()
-    zones = samples["Heart Rate Zone"]
-    next_zones = zones.shift(-1)
-    for zone, color in ZONE_COLORS.items():
-        visible = zones.eq(zone) | next_zones.eq(zone)
-        figure.add_trace(
-            go.Scatter(
-                x=samples[TIME_AXIS],
-                y=samples["Heart Rate"].where(visible),
-                mode="lines",
-                name=zone,
-                connectgaps=False,
-                line=dict(color=color),
-            )
-        )
-    figure.update_xaxes(tickformat="%M:%S", title="Activity Duration")
-    figure.update_yaxes(title="Heart Rate (bpm)")
+    points = list(samples[[TIME_AXIS, "Heart Rate", ELAPSED, "Heart Rate Zone"]].itertuples(
+        index=False, name=None
+    ))
+    segments = {zone: [] for zone in ZONE_COLORS if zone != "No Data"}
+    isolated = {zone: [] for zone in segments}
+    for index, point in enumerate(points):
+        if pd.isna(point[1]):
+            continue
+        previous = points[index - 1] if index else None
+        following = points[index + 1] if index + 1 < len(points) else None
+        zone = point[3]
+        if previous is not None and pd.notna(previous[1]):
+            path = segments[zone]
+            if not path or path[-1] != previous:
+                path.extend([None, previous] if path else [previous])
+            path.append(point)
+        elif following is None or pd.isna(following[1]):
+            isolated[zone].append(point)
+
+    hover = "%{customdata[0]}<br>%{y:g} bpm · %{customdata[1]}<extra></extra>"
+    for zone, path in segments.items():
+        for mode, series in (("lines", path), ("markers", isolated[zone])):
+            if not series:
+                continue
+            x, y, elapsed, measured_zones = zip(*(point or (None,) * 4 for point in series))
+            figure.add_trace(go.Scatter(
+                x=x, y=y, customdata=list(zip(elapsed, measured_zones)),
+                mode=mode, name=zone, legendgroup=zone, showlegend=mode == "lines" or not path,
+                line=dict(color=ZONE_COLORS[zone], width=2.5),
+                marker=dict(color=ZONE_COLORS[zone], size=7),
+                connectgaps=False, hovertemplate=hover,
+            ))
+    _style_timeline(figure, samples[TIME_AXIS].iloc[-1])
+    figure.update_yaxes(title="Heart rate (bpm)")
+    if not figure.data:
+        _empty(figure, "No valid heart rate readings")
     return figure
 
 
-def _gait_zone_figure(gait: str, counts: pd.Series | None) -> go.Figure:
-    if counts is None:
-        labels, values, colors = ["No Data"], [1], ["lightgray"]
+def _gait_zone_figure(gait: str, counts: pd.Series | None, missing: int) -> go.Figure:
+    observations = counts[counts.gt(0)] if counts is not None else pd.Series(dtype=int)
+    figure = go.Figure()
+    if observations.empty:
+        _empty(figure, "No valid heart rate readings" if missing else "No stride observations")
+        figure.update_xaxes(visible=False)
+        figure.update_yaxes(visible=False)
     else:
-        labels = counts.index
-        values = counts.values
-        colors = [ZONE_COLORS[zone] for zone in labels]
-    figure = go.Figure(
-        go.Pie(labels=labels, values=values, hole=0.5, marker=dict(colors=colors))
+        figure.add_trace(go.Pie(
+            labels=observations.index, values=observations.values, hole=0.66, sort=False,
+            textinfo="percent", marker=dict(colors=[ZONE_COLORS[zone] for zone in observations.index]),
+            hovertemplate="%{label}<br>%{value} observations · %{percent}<extra></extra>",
+            showlegend=False,
+        ))
+    figure.update_layout(
+        template="plotly_white", height=210,
+        margin=dict(l=8, r=8, t=42, b=28),
+        title=dict(text=gait, x=0.5, xanchor="center", font_size=15),
+        font=dict(color="#263c3a", family="system-ui, sans-serif"),
     )
-    figure.update_layout(title=f"Heart Rate Zone Distribution for {gait}")
+    figure.add_annotation(
+        text=f"{observations.sum()} valid · {missing} missing or invalid",
+        x=0.5, y=0, xref="paper", yref="paper", yanchor="top", showarrow=False,
+        font=dict(size=11),
+    )
     return figure
+
+
+def _empty(figure: go.Figure, message: str) -> None:
+    figure.add_annotation(
+        text=message, x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
+        font=dict(color="#435b59", size=13),
+    )
