@@ -1,20 +1,16 @@
-import runpy
-import shutil
 from pathlib import Path
 
 import pytest
 
-FIXTURE = Path(__file__).parent / "fixtures" / "session.csv"
-ENTRY_POINT = Path(__file__).resolve().parents[1] / "app.py"
+import app
+from bonfire.data import load_session_csv
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "session.csv"
 
 
 @pytest.fixture
-def dashboard(tmp_path, monkeypatch):
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    shutil.copyfile(FIXTURE, data_dir / "TimeSeriesData.csv")
-    monkeypatch.chdir(tmp_path)
-    return runpy.run_path(str(ENTRY_POINT))["app"]
+def dashboard():
+    return app.create_app(FIXTURE)
 
 
 def test_session_overview(dashboard):
@@ -63,3 +59,14 @@ def test_dashboard_routes(dashboard):
     client = dashboard.server.test_client()
     assert client.get("/").status_code == 200
     assert client.get("/_dash-layout").status_code == 200
+
+
+def test_default_csv_and_assets_resolve_from_another_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    def load_synthetic_export(path):
+        assert path == app.PROJECT_DIR / "data" / "TimeSeriesData.csv"
+        return load_session_csv(FIXTURE)
+
+    monkeypatch.setattr(app, "load_session_csv", load_synthetic_export)
+    dashboard = app.create_app()
+    assert dashboard.server.test_client().get("/assets/style.css").status_code == 200

@@ -46,18 +46,16 @@ The current implementation includes:
 
 ### Prerequisites
 
-* Python 3.10 or newer recommended
+* Python 3.11 or newer for the pinned dependencies. The foundation was verified with Python 3.15.
 * pip
 * A compatible CSV export from Garmin Blaze
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/bonfire-equine-insights.git
-cd bonfire-equine-insights
+git clone https://github.com/syn4qat/bonfire-equine-training-insights.git
+cd bonfire-equine-training-insights
 ```
-
-Replace `YOUR-USERNAME` with your GitHub username.
 
 ### 2. Create a virtual environment
 
@@ -82,7 +80,7 @@ source .venv/bin/activate
 ### 3. Install dependencies
 
 ```bash
-pip install dash dash-ag-grid pandas plotly
+python -m pip install -r requirements.txt
 ```
 
 ### 4. Prepare the data
@@ -93,7 +91,7 @@ Place a compatible CSV file at:
 data/TimeSeriesData.csv
 ```
 
-The current implementation reads this file directly when the application starts. The dataset must contain the expected columns and follow the data structure used by the application.
+The application reads this file at startup. The default path is resolved from the project directory. The dataset must contain the expected columns and follow the data structure used by the application.
 
 ### 5. Run the dashboard
 
@@ -106,27 +104,44 @@ Open the local URL printed in the terminal, typically `http://127.0.0.1:8050`.
 ## Project Structure
 
 ```text
-bonfire-equine-insights/
+bonfire-equine-training-insights/
 ├── app.py
-├── info.py
-├── README.md
+├── bonfire/
+│   ├── data.py
+│   ├── analysis.py
+│   ├── figures.py
+│   └── layout.py
 ├── assets/
-│   └── style.css
-└── data/
-    └── TimeSeriesData.csv
+├── data/
+│   └── TimeSeriesData.csv
+├── requirements.txt
+└── tests/
 ```
 
-* `app.py` — Loads and processes the session data, creates visualizations, and defines the Dash layout.
-* `assets/style.css` — Defines the dashboard's appearance.
-* `data/TimeSeriesData.csv` — Sample input data used by the current implementation.
+* `app.py` composes the Dash app. Importing it does not read the CSV. Use `create_app(csv_path=..., zone_reference_bpm=...)` to configure the input and zone reference from Python.
+* `bonfire/data.py` reads exports, and `bonfire/analysis.py` computes session metrics, inferred gait, and zone counts without Dash.
+* `bonfire/figures.py` builds the Plotly charts. `bonfire/layout.py` combines the charts, KPIs, and AG Grid. `assets/style.css` styles the dashboard.
+
+## Run the tests
+
+After installing the runtime dependencies, run:
+
+```bash
+python -m pip install pytest
+python -m pytest
+```
+
+The tests use synthetic CSV data and a Dash test client. To inspect the running dashboard, start it with `python app.py` and check the KPI row, timelines, zone distributions, and grid sorting and filtering.
 
 ## Current Scope and Limitations
 
 Bonfire is designed specifically for **CSV data exported from Garmin Blaze that matches the expected data structure**. It is not currently a general-purpose equine data analysis tool.
 
 * The application currently loads a predefined CSV file rather than allowing users to upload their own files through the dashboard.
-* Heart rate zones are calculated using a value defined in the Python source code; there is not yet an interface for changing the horse's maximum heart rate.
-* Stride and gait analysis depends on the availability and structure of the exported stride-count measurements.
+* Heart rate zones default to a 216 bpm reference. Python callers can set the reference when creating the app. The dashboard has no setting for it. The Max Heart Rate card shows the peak recorded in the session.
+* Gait is inferred from changes in cumulative stride counters in export row order. The current algorithm uses the largest delta and treats a zero sum as “No Stride.” Missing snapshots, counter resets, ties, and unordered rows can make the inference unreliable.
+* Gait zone charts count stride observations with a recognized heart rate zone. Their percentages describe samples and may differ from elapsed-time proportions. A gait with no observations gets a “No Data” placeholder.
+* The current distance calculation fills missing measurements with zero. The duration card uses the maximum exported duration string, and the chart labels wrap after an hour. The foundation preserves these calculations for the analytical correctness milestone.
 * GPS-based analysis is not currently a primary feature.
 * The dashboard has not yet been extensively tested against different horses, activities, or export variations.
 
