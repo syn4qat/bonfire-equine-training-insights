@@ -138,12 +138,12 @@ def build_session_view(session: SessionAnalysis, figures: DashboardFigures) -> h
         ("Recorded observations", f"{len(session.samples):,}"),
     )
     timelines = (
-        ("Heart rate over time", figures.heart_rate,
+        ("Heart rate over time", figures.heart_rate, "primary_timeline",
          "Segments use the ending observation’s zone. Missing readings leave gaps."),
-        ("Inferred gait over time", figures.stride,
-         "Gait comes from changes between successive stride counter snapshots."),
-        ("Gait and heart rate", figures.gait_heart_rate,
+        ("Gait and heart rate", figures.gait_heart_rate, "primary_timeline",
          "Each point pairs the inferred gait with the heart rate at that snapshot."),
+        ("Inferred gait over time", figures.stride, "stride_timeline",
+         "Gait comes from changes between successive stride counter snapshots."),
     )
     return html.Div(
         [
@@ -167,10 +167,10 @@ def build_session_view(session: SessionAnalysis, figures: DashboardFigures) -> h
             ),
             *[
                 html.Section(
-                    [html.H2(title), html.P(note, className="section_note"), _graph(figure)],
+                    [html.H2(title), html.P(note, className="section_note"), _graph(figure, graph_class)],
                     className="card",
                 )
-                for title, figure, note in timelines
+                for title, figure, graph_class, note in timelines
             ],
             html.Section(
                 [
@@ -181,7 +181,7 @@ def build_session_view(session: SessionAnalysis, figures: DashboardFigures) -> h
                         className="section_note",
                     ),
                     html.Div(
-                        [_graph(figure) for figure in figures.gait_zones.values()],
+                        [_graph(figure, "distribution_graph") for figure in figures.gait_zones.values()],
                         className="donut_container",
                     ),
                 ],
@@ -200,8 +200,11 @@ def _measurement(value: float, unit: str) -> str:
     return f"{value:,.6g} {unit}" if pd.notna(value) else "Unavailable"
 
 
-def _graph(figure):
-    return dcc.Graph(figure=figure, config={"displaylogo": False, "responsive": True})
+def _graph(figure, class_name):
+    return html.Div(
+        dcc.Graph(figure=figure, responsive=True, config={"displaylogo": False}),
+        className=class_name,
+    )
 
 
 def _stride_grid(snapshots: pd.DataFrame):

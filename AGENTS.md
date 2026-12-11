@@ -10,6 +10,11 @@ Dash AG Grid, HTML and CSS.
 
 The project is under active development.
 
+Bonfire is an analytical application first and a visual dashboard second.
+Prioritize data readability, analytical accuracy and detailed exploration
+over compact layouts. Vertical scrolling is preferable to undersized
+analytical charts.
+
 Read [Project status](docs/PROJECT_STATUS.md) for the current behavior, verification baseline, and outstanding work. Read the [Development plan](docs/DEVELOPMENT_PLAN.md) for the architecture, assessment, roadmap, and approval status. The completed foundation is approved. Treat future roadmap milestones as proposals until the product owner authorizes them.
 
 ## Roles

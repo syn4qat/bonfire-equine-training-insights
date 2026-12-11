@@ -7,9 +7,10 @@ Bonfire is a local, independent analytics dashboard for Garmin Blaze CSV exports
 | Keep the local Python, Pandas, Dash, Plotly and Dash AG Grid stack | Approved |
 | Characterize existing behavior and extract the analysis pipeline | Complete on `feature/engineering-foundation` |
 | Preserve the approved heart rate thresholds and the configurable 216 bpm default | Implemented |
-| Add one-session CSV upload, reference controls and dashboard refinement | Implemented for v0.2 review |
+| Add one-session CSV upload, reference controls and dashboard styling | Accepted in the v0.2 product review |
+| Give the primary timelines more space for detailed exploration | Implemented for v0.2 review |
 | Correct missing-measurement, elapsed-time and stride-comparison defects | Implemented for v0.2 review |
-| Confirm distance semantics and gait inference for mixed increases | Product-owner review and representative exports needed |
+| Keep the distance KPI for cumulative exports and use the largest stride increase for mixed-gait intervals | Confirmed in the v0.2 product review |
 | Add multi-session analysis, linked zoom or GPS exploration | Proposals |
 
 ## Architecture
@@ -23,7 +24,7 @@ Bonfire is a local, independent analytics dashboard for Garmin Blaze CSV exports
 
 ## Review and next milestone
 
-1. **Validate export variants.** Use anonymized sessions with irregular sampling, missing measurements, mixed gait counter changes and resets. Confirm cumulative distance semantics and whether the maximum can be labeled a session total. Decide what evidence should qualify a multi-counter interval for a gait label. Retain the current largest-unique-delta rule until a change is approved.
+1. **Validate export variants.** Use anonymized sessions with irregular sampling, missing measurements, mixed gait counter changes and resets. Check whether other export variants follow the confirmed cumulative distance format.
 2. **Define temporal summaries before implementation.** Agree on how to attribute intervals across measurement gaps and zone transitions if elapsed-time distributions are requested. The current donuts are observation-based.
 3. **Evaluate multi-session workflows.** Once single-session validation is stable, define comparable metrics and inputs. Linked zoom and GPS analysis remain optional. GPS evaluation requires representative coordinates.
 

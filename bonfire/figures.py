@@ -54,10 +54,13 @@ def build_figures(session: SessionAnalysis) -> DashboardFigures:
             "%{customdata[1]} · %{customdata[2]}<extra></extra>"
         ),
     )
+    gait_order = (*GAITS, UNKNOWN_GAIT)[::-1]
+    observed_gaits = set(strides["Gait"])
+    ticks = [gait for gait in gait_order if gait in observed_gaits]
     for figure in (stride, gait_heart_rate):
         figure.update_yaxes(
-            categoryorder="array", categoryarray=(*GAITS, UNKNOWN_GAIT)[::-1],
-            title="Inferred gait",
+            categoryorder="array", categoryarray=gait_order, title="Inferred gait",
+            tickvals=ticks, ticktext=[gait.replace("/Light", "/<br>Light") for gait in ticks],
         )
         _style_timeline(figure, samples[TIME_AXIS].iloc[-1])
         if strides.empty:
@@ -81,10 +84,13 @@ def build_figures(session: SessionAnalysis) -> DashboardFigures:
 
 def _style_timeline(figure: go.Figure, end_seconds: float) -> None:
     figure.update_layout(
-        template="plotly_white", height=330,
-        margin=dict(l=12, r=18, t=10, b=14),
+        template="plotly_white",
+        margin=dict(l=12, r=18, t=34, b=76),
         font=dict(color="#263c3a", family="system-ui, sans-serif"),
-        legend=dict(orientation="h", y=-0.26, title_text=""),
+        legend=dict(
+            orientation="h", xref="container", x=0.02, xanchor="left",
+            yref="container", y=0, yanchor="bottom", title_text="",
+        ),
     )
     padding = max(end_seconds * 0.02, 0.5)
     figure.update_xaxes(title="Elapsed time (s)", range=[-padding, end_seconds + padding],
@@ -148,7 +154,7 @@ def _gait_zone_figure(gait: str, counts: pd.Series | None, missing: int) -> go.F
             showlegend=False,
         ))
     figure.update_layout(
-        template="plotly_white", height=210,
+        template="plotly_white",
         margin=dict(l=8, r=8, t=42, b=28),
         title=dict(text=gait, x=0.5, xanchor="center", font_size=15),
         font=dict(color="#263c3a", family="system-ui, sans-serif"),
