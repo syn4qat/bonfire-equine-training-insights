@@ -1,6 +1,6 @@
 # Bonfire project status
 
-Bonfire v0.2.0 is the first interactive single-session release, built on the engineering foundation. The product owner approved the functionality. The final merge and publication are pending product-owner action.
+Bonfire v0.2.0 is the first interactive single-session release, built on the engineering foundation. The product owner approved the functionality. The product owner merged v0.2.0 into main.
 
 | Area | Foundation | v0.2 |
 | --- | --- | --- |
@@ -31,3 +31,12 @@ The product owner confirmed that the final distance value in the tested export i
 - The distance metric retains the maximum valid value. In a cumulative export like the one reviewed, the final recorded distance is the session total. Other export variants may use different semantics.
 - The application is intended for local use. Its Dash development server has no user authentication.
 - The heart rate reference is exploratory. Zone methodology retains the approved thresholds and interval inclusivity.
+
+
+## v0.3 first version in development
+
+- Four linked timelines, an explicit analysis window, and elapsed-time zone and heart-rate summaries extend the existing single-session view. Whole-session KPIs and snapshot distributions remain available.
+- Mixed gait is assigned by the largest usable recorded gait-time change, with faster gait as the tie-breaker. Mixed intervals without usable gait times remain unknown. A bout requires 10 assigned seconds and can bridge documented short interruptions. Snapshot timing limits the precision of transition times.
+- Post-stop heart-rate change is shown only when the no-stride and heart-rate coverage support the checkpoint. It is an exploratory observation. Garmin recovery criteria and clinical interpretation are outside this view.
+- Interval distance requires recorded readings at both selected bounds and nondecreasing readings in between. The interpretation relies on cumulative distance.
+- One session remains active at a time. The interval analysis layer can support a later comparison design after coverage and method compatibility are specified.

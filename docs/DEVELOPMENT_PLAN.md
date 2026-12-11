@@ -10,7 +10,8 @@ Bonfire is a local, independent analytics dashboard for Garmin Blaze CSV exports
 | Add one-session CSV upload, reference controls and dashboard styling | Complete and accepted |
 | Give the primary timelines more space for detailed exploration | Complete and accepted |
 | Correct missing-measurement, elapsed-time and stride-comparison defects | Complete in v0.2.0 |
-| Keep the distance KPI for cumulative exports and use the largest stride increase for mixed-gait intervals | Confirmed in the v0.2 product review |
+| Keep the distance KPI for cumulative exports | Confirmed in the v0.2 product review |
+| Classify mixed gait by recorded time and prefer the faster gait on ties | Approved for v0.3 |
 | Add synthetic regression coverage and continuous integration | Complete in v0.2.0 |
 
 ## Architecture
@@ -22,12 +23,13 @@ Bonfire is a local, independent analytics dashboard for Garmin Blaze CSV exports
 - `bonfire/callbacks.py` coordinates a single browser's current upload and reference. The callback replaces the session view and clears it on a validation error. Uploaded data is processed in memory.
 - `tests/` uses synthetic fixtures for validation, calculations, figures and dashboard callbacks. GitHub Actions runs the suite on Python 3.12.
 
-## Proposed v0.3 priorities
+## v0.3 first version
 
-1. **Validate export variants and surface data quality.** Review anonymized exports with irregular sampling, missing measurements, mixed gait counter changes and resets. Translate each supported case into a synthetic fixture. Provide actionable feedback on incompatible exports and show coverage for supported inputs. Confirm cumulative distance behavior for each additional export variant before treating its maximum as a session total.
-2. **Specify elapsed-time summaries.** Agree on how to attribute intervals across measurement gaps, zone transitions and unknown gait. After approval, show elapsed time and its coverage separately from observation counts. Verify the policy against synthetic sessions with known intervals before displaying time percentages.
-3. **Link equivalent timeline views.** Evaluate whether the same time range should follow zoom, pan and reset across the primary charts. Verify that a single-session upload and smaller viewports remain easy to navigate.
+1. **Time and data quality.** Calculate time-based summaries on elapsed intervals with explicit coverage. Verify optional cumulative gait clocks before using them to resolve mixed intervals. Initial gap cutoff is three times the median positive interval for each stream.
+2. **Session and interval analytics.** Deliver estimated zone time, heart-rate statistics by assigned gait, and observed stride rates. Use 10-second confirmation for gait bouts and short interruptions. Show approximate gait transitions with before and after heart-rate averages when both windows are covered.
+3. **Interval exploration.** Synchronize horizontal navigation and keep the analytical window explicit. Retain the approved dashboard identity, local upload, distance KPI and snapshot-based analyses.
+4. **Post-stop observations.** Report covered heart-rate drops after a confirmed movement bout followed by uninterrupted no-stride time. Garmin recovery fields are outside this calculation.
 
-Treat multi-session comparisons and GPS as later proposals. Multi-session comparison depends on stable single-session metrics. GPS evaluation requires representative coordinates. The v0.3 priorities are proposed work and remain pending product-owner review.
+Validate the first version against anonymized exports with irregular sampling, gradual transitions and pauses. Confirm cadence and optional counter semantics across more export variants. Preserve the session-level interval layer and its coverage metadata for a future comparison design. Multi-session storage, cross-session comparison views and GPS remain future proposals.
 
-Use synthetic regression fixtures and document any approved change to reported results. See [project status](PROJECT_STATUS.md) for the current limits.
+Use synthetic regression fixtures and document intentional changes to reported results. See [project status](PROJECT_STATUS.md) for the current limits.

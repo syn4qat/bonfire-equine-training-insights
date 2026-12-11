@@ -7,6 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 
 from bonfire.analysis import GAITS, UNKNOWN_GAIT, SessionAnalysis, format_duration
+from bonfire.intervals import gap_limit
 
 ZONE_COLORS = {
     "No Zone": "#586c82",
@@ -103,6 +104,7 @@ def _heart_rate_figure(samples: pd.DataFrame) -> go.Figure:
     points = list(samples[[TIME_AXIS, "Heart Rate", ELAPSED, "Heart Rate Zone"]].itertuples(
         index=False, name=None
     ))
+    limit = gap_limit([point[0] for point in points])
     segments = {zone: [] for zone in ZONE_COLORS if zone != "No Data"}
     isolated = {zone: [] for zone in segments}
     for index, point in enumerate(points):
@@ -111,12 +113,12 @@ def _heart_rate_figure(samples: pd.DataFrame) -> go.Figure:
         previous = points[index - 1] if index else None
         following = points[index + 1] if index + 1 < len(points) else None
         zone = point[3]
-        if previous is not None and pd.notna(previous[1]):
+        if previous is not None and pd.notna(previous[1]) and point[0] - previous[0] <= limit:
             path = segments[zone]
             if not path or path[-1] != previous:
                 path.extend([None, previous] if path else [previous])
             path.append(point)
-        elif following is None or pd.isna(following[1]):
+        elif (following is None or pd.isna(following[1]) or following[0] - point[0] > limit):
             isolated[zone].append(point)
 
     hover = "%{customdata[0]}<br>%{y:g} bpm · %{customdata[1]}<extra></extra>"
@@ -172,3 +174,24 @@ def _empty(figure: go.Figure, message: str) -> None:
         text=message, x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
         font=dict(color="#435b59", size=13),
     )
+
+
+def build_stride_frequency(stride_intervals, end: float, key: str) -> go.Figure:
+    """Plot rates as horizontal segments over the windows they describe."""
+    time, rates = [], []
+    for left, right, _, count in stride_intervals:
+        rate = 60 * count / (right - left)
+        time.extend((left, right, None))
+        rates.extend((rate, rate, None))
+    figure = go.Figure()
+    if time:
+        figure.add_trace(go.Scatter(
+            x=time, y=rates, mode="lines", line=dict(color="#087969", width=2),
+            connectgaps=False, hovertemplate="%{y:.1f} strides/min<extra></extra>",
+        ))
+    else:
+        _empty(figure, "No usable stride intervals in this export")
+    _style_timeline(figure, end)
+    figure.update_layout(uirevision=key)
+    figure.update_yaxes(title="Strides per minute", rangemode="tozero")
+    return figure

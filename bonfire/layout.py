@@ -5,7 +5,9 @@ import pandas as pd
 from dash import dcc, html
 
 from bonfire.analysis import SessionAnalysis, ZONES, zone_thresholds
-from bonfire.figures import DashboardFigures, ZONE_COLORS
+from bonfire.figures import DashboardFigures, ZONE_COLORS, build_stride_frequency
+from bonfire.interval_view import interval_section
+from bonfire.intervals import build_interval_data
 
 
 def build_layout(reference_bpm: float, initial_view=None) -> html.Main:
@@ -75,6 +77,9 @@ def build_layout(reference_bpm: float, initial_view=None) -> html.Main:
                         ],
                         className="controls",
                     ),
+                    dcc.Store(id="analysis-session-key"),
+                    dcc.Store(id="interval-window"),
+                    dcc.Store(id="timeline-viewport"),
                     html.Div(id="session-feedback", role="status", **{"aria-live": "polite"}),
                     dcc.Loading(
                         html.Div(
@@ -130,20 +135,28 @@ def empty_session():
     )
 
 
-def build_session_view(session: SessionAnalysis, figures: DashboardFigures) -> html.Div:
+def build_session_view(
+    session: SessionAnalysis, figures: DashboardFigures, key: str = "preloaded-session",
+) -> html.Div:
     kpis = (
         ("Session duration", session.duration),
         ("Recorded peak heart rate", _measurement(session.peak_heart_rate, "bpm")),
         ("Maximum recorded distance", _measurement(session.distance, "m")),
         ("Recorded observations", f"{len(session.samples):,}"),
     )
+    for figure in (figures.heart_rate, figures.gait_heart_rate, figures.stride):
+        figure.update_layout(uirevision=key)
+    interval_data = build_interval_data(session, key)
+    frequency = build_stride_frequency(interval_data["stride"], interval_data["end"], key)
     timelines = (
-        ("Heart rate over time", figures.heart_rate, "primary_timeline",
-         "Segments use the ending observation’s zone. Missing readings leave gaps."),
-        ("Gait and heart rate", figures.gait_heart_rate, "primary_timeline",
+        ("Heart rate over time", figures.heart_rate, "primary_timeline", "heart-timeline",
+         "Segments use the ending observation’s zone. Missing readings and long gaps break the line."),
+        ("Gait and heart rate", figures.gait_heart_rate, "primary_timeline", "gait-heart-timeline",
          "Each point pairs the inferred gait with the heart rate at that snapshot."),
-        ("Inferred gait over time", figures.stride, "stride_timeline",
+        ("Inferred gait over time", figures.stride, "stride_timeline", "stride-timeline",
          "Gait comes from changes between successive stride counter snapshots."),
+        ("Stride frequency over time", frequency, "stride_timeline", "frequency-timeline",
+         "Interval-average rate from complete, nondecreasing stride counters."),
     )
     return html.Div(
         [
@@ -165,12 +178,14 @@ def build_session_view(session: SessionAnalysis, figures: DashboardFigures) -> h
                 ],
                 className="kpi_container",
             ),
+            interval_section(interval_data),
             *[
                 html.Section(
-                    [html.H2(title), html.P(note, className="section_note"), _graph(figure, graph_class)],
+                    [html.H2(title), html.P(note, className="section_note"),
+                     _graph(figure, graph_class, id=graph_id)],
                     className="card",
                 )
-                for title, figure, graph_class, note in timelines
+                for title, figure, graph_class, graph_id, note in timelines
             ],
             html.Section(
                 [
@@ -200,9 +215,9 @@ def _measurement(value: float, unit: str) -> str:
     return f"{value:,.6g} {unit}" if pd.notna(value) else "Unavailable"
 
 
-def _graph(figure, class_name):
+def _graph(figure, class_name, **props):
     return html.Div(
-        dcc.Graph(figure=figure, responsive=True, config={"displaylogo": False}),
+        dcc.Graph(figure=figure, responsive=True, config={"displaylogo": False}, **props),
         className=class_name,
     )
 

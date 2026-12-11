@@ -73,7 +73,7 @@ def test_incomplete_counters_resets_ties_and_true_zero_deltas():
 
     result = analyze_session(export)
     assert result.stride_samples["Gait"].tolist() == [
-        "Unknown", "Walk", "Unknown", "Unknown", "Unknown", "Unknown", "No Stride", "Trot/Jog"
+        "Unknown", "Walk", "Unknown", "Unknown", "Unknown", "Unknown", "No Stride", "Unknown"
     ]
     assert pd.isna(result.stride_samples.loc[0, "dStride Count Walk"])
     assert result.stride_samples.loc[3, "dStride Count Walk"] == -5

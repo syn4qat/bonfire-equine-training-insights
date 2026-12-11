@@ -25,7 +25,10 @@ def create_app(
         session = analyze_session(export, zone_reference_bpm=zone_reference_bpm)
         initial_view = build_session_view(session, build_figures(session))
 
-    app = Dash(__name__, assets_folder=str(PROJECT_DIR / "assets"), title="Bonfire | Training Insights")
+    app = Dash(
+        __name__, assets_folder=str(PROJECT_DIR / "assets"),
+        title="Bonfire | Training Insights", suppress_callback_exceptions=True,
+    )
     app.layout = build_layout(zone_reference_bpm, initial_view)
     register_callbacks(app, export)
     return app

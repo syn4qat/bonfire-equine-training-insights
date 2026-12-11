@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — v0.3 interval analytics
+
+- Added synchronized timelines, analysis window controls, time-in-zone estimates, heart-rate coverage and statistics by gait, and stride frequency.
+- Added confirmed gait bouts with a 10-second minimum and a 10-second change confirmation. Mixed-gait snapshots use recorded time, then faster gait for a tie. Mixed snapshots without usable times are unknown.
+- Added exploratory transition summaries and post-stop heart-rate drops for covered follow-up windows.
+
 ## v0.2.0 — Interactive training analytics
 
 - Added local drag-and-drop CSV loading, file replacement, validation feedback and an initial dashboard without a preselected session.

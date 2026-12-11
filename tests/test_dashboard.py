@@ -86,21 +86,24 @@ def upload(text):
 def update():
     dashboard = create_app()
     client = dashboard.server.test_client()
-    ids = ("session-view", "session-feedback", "zone-boundaries")
+    outputs = [
+        {"id": name, "property": "children"}
+        for name in ("session-view", "session-feedback", "zone-boundaries")
+    ] + [{"id": "analysis-session-key", "property": "data"}]
 
-    def refresh(contents, reference=216, filename="session.csv"):
+    def refresh(contents, reference=216, filename="session.csv", *, key=None, changed=None):
         response = client.post(
             "/_dash-update-component",
             json={
                 "output": next(iter(dashboard.callback_map)),
-                "outputs": [{"id": name, "property": "children"} for name in ids],
-                "changedPropIds": ["session-upload.contents", "zone-reference.value"],
+                "outputs": outputs,
+                "changedPropIds": changed or ["session-upload.contents"],
                 "inputs": [
                     {"id": "session-upload", "property": "contents", "value": contents},
                     {"id": "zone-reference", "property": "value", "value": reference},
                     {"id": "session-upload", "property": "filename", "value": filename},
                 ],
-                "state": [],
+                "state": [{"id": "analysis-session-key", "property": "data", "value": key}],
             },
         )
         assert response.status_code == 200
@@ -168,3 +171,16 @@ def test_upload_limit_reports_error_and_clears_session(update, monkeypatch):
         failure = update([upload(payload)], filename=["large.csv"])
         assert "upload limit" in json.dumps(failure["session-feedback"])
         assert "Synthetic Horse" not in json.dumps(failure["session-view"])
+
+
+def test_analysis_key_tracks_uploads_and_stays_on_reference_change(update):
+    contents = [upload(FIXTURE.read_text())]
+    filename = ["same.csv"]
+    first = update(contents, filename=filename)["analysis-session-key"]["data"]
+    changed = update(contents, reference=140, filename=filename, key=first,
+                     changed=["zone-reference.value"])
+    assert changed["analysis-session-key"]["data"] == first
+    replacement = update(contents, filename=filename, key=first)
+    assert replacement["analysis-session-key"]["data"] != first
+    failure = update([upload("a,b")], filename=filename, key=first)
+    assert failure["analysis-session-key"]["data"] is None
