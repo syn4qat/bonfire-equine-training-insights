@@ -2,6 +2,10 @@
 
 Bonfire is an independent Python dashboard for exploring training sessions exported from Garmin Blaze. It uses Dash, Plotly, Pandas and Dash AG Grid to show session metrics, inferred gait, heart rate and stride observations.
 
+## Bonfire v0.2.0
+
+Open and replace a single training session with a CSV upload. Explore heart rate and gait on full-width interactive timelines with zoom, pan and hover. Secondary charts summarize heart rate zones by gait, and the paginated stride table supports sorting and filtering.
+
 ## Get started
 
 Use Python 3.11 or newer. The v0.2 workflow was verified with Python 3.12.
@@ -21,7 +25,7 @@ On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1
 2. Enter a positive, finite **Maximum heart rate reference (bpm)** and press Enter or leave the field. The boundaries, chart colors and distribution update together. The recorded peak stays tied to the session measurements.
 3. Drop a different file to replace the session. A rejected file clears the previous result and shows the reason.
 
-The CSV is sent from the browser to the running Dash process for analysis. Bonfire does not write uploads to disk or send them to an external service. Reloading the page clears the browser's selection.
+The browser sends the CSV to the local Dash process for in-memory analysis. Reloading clears the browser's selection. Start Bonfire on your own computer using the default loopback address. The development server has no user authentication. Keep personal sessions outside the checkout or in the ignored `data/` directory, and use the synthetic fixture for demonstrations.
 
 ## Compatible CSV exports
 
@@ -32,11 +36,11 @@ Each file must identify one horse and activity type. Metadata can be blank on in
 ## Reading the dashboard
 
 - **Heart rate zones.** The reference defaults to 216 bpm. The existing boundaries are 50%, 60%, 70%, 80%, and 90% of the reference. Each interval excludes its lower bound and includes its upper bound. Nonpositive, missing and invalid heart rate measurements leave gaps. A line segment takes the zone of its ending observation.
-- **Duration and distance.** Duration is the maximum parsed elapsed duration. Distance is the maximum valid recorded distance, with missing measurements shown as unavailable. Interpretation as total distance depends on the export using a cumulative counter.
+- **Duration and distance.** Duration is the maximum parsed elapsed duration. Distance is the maximum valid recorded distance, with missing measurements shown as unavailable. For a cumulative distance export with nondecreasing measurements, this is the last valid distance and represents the session total.
 - **Inferred gait.** A complete, nondecreasing pair of stride snapshots supports gait inference. The largest unique positive change determines gait. All-zero changes are labeled “No Stride.” First snapshots, incomplete comparisons, resets and tied maxima are labeled “Unknown.” Rows without any stride counts are omitted from the stride view.
 - **Distribution.** Donuts report the share of valid heart rate observations within each inferred gait. They show missing or invalid readings separately. Sample shares can differ from elapsed-time shares, particularly with irregular sampling.
 
-The visualizations are exploratory. They are not veterinary advice or validated recommendations for a horse's training intensity.
+Bonfire displays one session at a time and has no saved session history or GPS view. Large uploads can take longer to redraw. The visualizations are exploratory. They are not veterinary advice or validated recommendations for a horse's training intensity.
 
 ## Develop and test
 
