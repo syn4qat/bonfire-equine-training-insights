@@ -1,8 +1,8 @@
 """Time-based statistics over a single normalized session."""
 
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from dataclasses import dataclass
-from math import isclose, isfinite
+from math import isfinite
 from statistics import median
 
 import pandas as pd
@@ -49,19 +49,24 @@ def build_interval_data(session: SessionAnalysis, key: str) -> dict:
         for time, bpm in samples[[ELAPSED_SECONDS, "Heart Rate"]].itertuples(index=False, name=None)
     ]
     heart = _heart_intervals(samples)
-    stride = _stride_intervals(strides)
-    bouts = _gait_bouts(stride)
+    stride = stride_intervals(strides)
+    stride_times = strides[ELAPSED_SECONDS].tolist()
+    end = float(samples[ELAPSED_SECONDS].iloc[-1])
+    recovery = None
+    if stride_times and end - stride_times[-1] <= gap_limit(stride_times):
+        recovery = _terminal_recovery(stride, heart, hr_samples, stride_times[-1])
     return {
         "key": key,
-        "end": float(samples[ELAPSED_SECONDS].iloc[-1]),
+        "end": end,
         "heart": [(i.start, i.end, i.bpm, i.zone) for i in heart],
         "heart_samples": hr_samples,
         "distance_samples": list(samples.loc[samples["Distance (m)"].notna(), [
             ELAPSED_SECONDS, "Distance (m)"
         ]].itertuples(index=False, name=None)),
         "stride": [(i.start, i.end, i.gait, i.count) for i in stride],
-        "bouts": [(b.gait, b.start, b.end, b.observed) for b in bouts],
-        "recovery": _recovery_events(bouts, stride, heart, hr_samples),
+        "bout_windows": _gait_windows(stride),
+        "minimum_bout_seconds": BOUT_SECONDS,
+        "recovery": recovery,
     }
 
 
@@ -81,7 +86,7 @@ def _heart_intervals(samples: pd.DataFrame) -> list[HeartInterval]:
     ]
 
 
-def _stride_intervals(samples: pd.DataFrame) -> list[StrideInterval]:
+def stride_intervals(samples: pd.DataFrame) -> list[StrideInterval]:
     rows = list(samples[[ELAPSED_SECONDS, "Gait", "Stride Increase"]].itertuples(
         index=False, name=None
     ))
@@ -93,84 +98,73 @@ def _stride_intervals(samples: pd.DataFrame) -> list[StrideInterval]:
     ]
 
 
-def _gait_bouts(intervals: list[StrideInterval]) -> list[GaitBout]:
-    """Confirm 10 seconds of gait and bridge interruptions shorter than 10 seconds."""
-    bouts = []
-    candidates: dict[str, GaitBout] = {}
-    active = None
+def _gait_windows(intervals: list[StrideInterval]) -> list[tuple]:
+    """Associate each assigned point with its own gait window in both directions."""
+    current: dict[str, GaitBout] = {}
+    points = []
     previous_end = None
     for interval in intervals:
         gait, start, end = interval.gait, interval.start, interval.end
         if start != previous_end or gait == UNKNOWN_GAIT:
-            if active is not None:
-                bouts.append(active)
-            active = None
-            candidates.clear()
+            current.clear()
         previous_end = end
         if gait == UNKNOWN_GAIT:
             continue
 
-        candidates = {
-            label: bout for label, bout in candidates.items()
-            if start - bout.end < BOUT_SECONDS
-        }
-        if active is not None:
-            if gait == active.gait:
-                active.end = end
-                active.observed += end - start
-                candidates.clear()
-                continue
-            if end - active.end >= BOUT_SECONDS:
-                bouts.append(active)
-                active = None
+        bout = current.get(gait)
+        if bout is None or start - bout.end >= BOUT_SECONDS:
+            bout = current[gait] = GaitBout(gait, start, start, 0)
+        bout.end = end
+        bout.observed += end - start
+        points.append((end, bout))
 
-        candidate = candidates.setdefault(gait, GaitBout(gait, start, start, 0))
-        candidate.end = end
-        candidate.observed += end - start
-        if active is None and candidate.observed >= BOUT_SECONDS:
-            active = candidate
-            candidates.clear()
-
-    if active is not None:
-        bouts.append(active)
-    return bouts
+    return [(point, bout.start, bout.end, bout.gait, bout.observed) for point, bout in points]
 
 
-def _recovery_events(bouts, stride, heart, hr_samples) -> list[dict]:
-    # A recovery follows the last observed movement of a confirmed gait bout.
-    # Require continuous zero stride counts, even when a bout bridges short interruptions.
-    rest_ends = {}
+def _terminal_recovery(stride, heart, hr_samples, last_snapshot: float) -> dict | None:
+    """Describe the final uninterrupted zero-stride period after movement."""
+    start = last_snapshot
     for interval in reversed(stride):
-        if interval.gait == NO_STRIDE:
-            rest_ends[interval.start] = rest_ends.get(interval.end, interval.end)
+        if interval.end != start:
+            return None
+        if interval.gait != NO_STRIDE:
+            previous = interval
+            break
+        start = interval.start
+    else:
+        return None
 
-    # Each valid interval start maps to the end of uninterrupted heart-rate coverage.
-    spans = {}
-    for interval in reversed(heart):
-        spans[interval.start] = spans.get(interval.end, interval.end)
-    sample_times = [sample[0] for sample in hr_samples]
-    limit = gap_limit(sample_times) / GAP_MULTIPLIER
+    if previous.count == 0 or last_snapshot - start < BOUT_SECONDS:
+        return None
+
+    # Checkpoints need uninterrupted heart-rate coverage from the stop.
+    covered_until = start
+    for interval in heart:
+        if interval.end <= start:
+            continue
+        if interval.start != covered_until:
+            break
+        covered_until = interval.end
+
+    sample_times = [time for time, _ in hr_samples]
+    spacing = gap_limit(sample_times) / GAP_MULTIPLIER
 
     def observed_bpm(time):
         index = bisect_right(sample_times, time) - 1
-        if index < 0 or time - sample_times[index] > limit:
+        if index < 0 or time - sample_times[index] > spacing:
             return None
         return hr_samples[index][1]
 
-    events = []
-    for bout in bouts:
-        rest_end = rest_ends.get(bout.end)
-        if bout.gait == NO_STRIDE or rest_end is None or rest_end - bout.end < BOUT_SECONDS:
-            continue
-        baseline = observed_bpm(bout.end)
-        covered_until = spans.get(bout.end, bout.end)
-        readings = []
-        for seconds in RECOVERY_CHECKPOINTS:
-            target = bout.end + seconds
-            bpm = observed_bpm(target) if target <= min(rest_end, covered_until) else None
-            readings.append(baseline - bpm if baseline is not None and bpm is not None else None)
-        events.append({"gait": bout.gait, "start": bout.end, "end": rest_end, "drops": readings})
-    return events
+    baseline = observed_bpm(start)
+    drops = []
+    for seconds in RECOVERY_CHECKPOINTS:
+        target = start + seconds
+        bpm = observed_bpm(target) if target <= min(last_snapshot, covered_until) else None
+        drops.append(baseline - bpm if baseline is not None and bpm is not None else None)
+    return {
+        "gait": previous.gait, "start": start, "end": last_snapshot,
+        "baseline": baseline, "drops": drops,
+    }
 
 
 def selected_bounds(data: dict, selection: dict | None) -> tuple[float, float]:
@@ -197,10 +191,11 @@ def summarize_intervals(data: dict, start: float, end: float) -> dict:
     observed = [bpm for time, bpm in data["heart_samples"] if start <= time <= end and bpm is not None]
     stride_seconds = 0.0
     stride_count = 0
-    gait_totals = {}
+    gait_seconds = {}
+    gait_heart = {}
+    gait_extrema = {}
     hr_index = 0
     sample_index = 0
-    gait_peaks = {}
     for left, right, gait, count in data["stride"]:
         if start <= left and right <= end:
             stride_seconds += right - left
@@ -209,25 +204,25 @@ def summarize_intervals(data: dict, start: float, end: float) -> dict:
         left, right = max(left, start), min(right, end)
         if right <= left or gait not in GAITS:
             continue
+        gait_seconds[gait] = gait_seconds.get(gait, 0.0) + right - left
+        heart_by_bpm = gait_heart.setdefault(gait, {})
         while hr_index < len(clipped_heart) and clipped_heart[hr_index][1] <= left:
             hr_index += 1
         index = hr_index
         while index < len(clipped_heart) and clipped_heart[index][0] < right:
             hr_start, hr_end, bpm = clipped_heart[index]
             seconds = min(right, hr_end) - max(left, hr_start)
-            duration, weighted = gait_totals.get(gait, (0.0, 0.0))
-            gait_totals[gait] = (duration + seconds, weighted + bpm * seconds)
+            heart_by_bpm[bpm] = heart_by_bpm.get(bpm, 0.0) + seconds
             index += 1
         while sample_index < len(data["heart_samples"]):
             time, bpm = data["heart_samples"][sample_index]
             if time > right:
                 break
             if time >= left and time > stride_start and bpm is not None:
-                gait_peaks[gait] = max(bpm, gait_peaks.get(gait, bpm))
+                low, high = gait_extrema.get(gait, (bpm, bpm))
+                gait_extrema[gait] = min(low, bpm), max(high, bpm)
             sample_index += 1
 
-    bouts = [bout for bout in data["bouts"] if bout[1] < end and start < bout[2]]
-    transitions = _transitions(bouts, clipped_heart, start, end)
     return {
         "duration": end - start,
         "zones": zone_seconds,
@@ -239,49 +234,33 @@ def summarize_intervals(data: dict, start: float, end: float) -> dict:
         "stride_seconds": stride_seconds,
         "stride_rate": 60 * stride_count / stride_seconds if stride_seconds else None,
         "gaits": {
-            gait: (seconds, weighted / seconds, gait_peaks.get(gait))
-            for gait, (seconds, weighted) in gait_totals.items()
+            gait: _gait_statistics(seconds, gait_heart[gait], gait_extrema.get(gait, (None, None)))
+            for gait, seconds in gait_seconds.items()
         },
-        "bouts": bouts,
-        "transitions": transitions,
-        "recovery": [
-            {
-                **event, "end": min(end, event["end"]),
-                "drops": [
-                    drop if event["start"] + seconds <= end else None
-                    for seconds, drop in zip(RECOVERY_CHECKPOINTS, event["drops"])
-                ],
-            }
-            for event in data["recovery"] if start <= event["start"] < end
-        ],
     }
 
 
-def _transitions(bouts, heart, start: float, end: float) -> list:
-    starts = [interval[0] for interval in heart]
-    ends = [interval[1] for interval in heart]
+def _gait_statistics(seconds: float, heart_by_bpm: dict, extrema: tuple) -> dict:
+    covered = sum(heart_by_bpm.values())
+    low, high = extrema
+    return {
+        "seconds": seconds,
+        "covered": covered,
+        "mean": sum(bpm * duration for bpm, duration in heart_by_bpm.items()) / covered if covered else None,
+        "min": low,
+        "max": high,
+        "p10": _weighted_percentile(heart_by_bpm, covered * 0.10),
+        "p90": _weighted_percentile(heart_by_bpm, covered * 0.90),
+    }
 
-    def nearby_mean(left, right):
-        overlaps = [
-            (min(right, hr_end) - max(left, hr_start), bpm)
-            for hr_start, hr_end, bpm in heart[bisect_right(ends, left):bisect_left(starts, right)]
-        ]
-        covered = sum(seconds for seconds, _ in overlaps)
-        if not isclose(covered, BOUT_SECONDS, rel_tol=0, abs_tol=1e-8):
-            return None
-        return sum(seconds * bpm for seconds, bpm in overlaps) / covered
 
-    transitions = []
-    for before, after in zip(bouts, bouts[1:]):
-        first, second, time = before[0], after[0], after[1]
-        if (first != second and NO_STRIDE not in (first, second)
-                and start < time < end and isclose(before[2], time, rel_tol=0, abs_tol=1e-8)):
-            transitions.append((
-                first, second, time,
-                nearby_mean(time - BOUT_SECONDS, time),
-                nearby_mean(time, time + BOUT_SECONDS),
-            ))
-    return transitions
+def _weighted_percentile(heart_by_bpm: dict, threshold: float) -> float | None:
+    cumulative = 0.0
+    for bpm, seconds in sorted(heart_by_bpm.items()):
+        cumulative += seconds
+        if cumulative >= threshold:
+            return bpm
+    return None
 
 
 def _distance_in_window(samples, start: float, end: float) -> float | None:

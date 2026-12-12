@@ -13,8 +13,7 @@ def interval_section(data: dict):
         [
             html.H2("Training interval"),
             html.P(
-                "Enter elapsed seconds or zoom a timeline and use its visible range. "
-                "The full-session cards and snapshot charts stay available.",
+                "Select a gait point, enter elapsed seconds, or use the visible chart range.",
                 className="section_note",
             ),
             dcc.Store(id="interval-data", data=data),
@@ -82,56 +81,49 @@ def build_summary(data: dict, start: float, end: float):
                 html.Div([
                     html.H3("Heart rate by assigned gait"),
                     html.P(
-                        "Mixed snapshots use the longest recorded moving gait time. "
-                        "A tie goes to the faster gait. Unresolved intervals are excluded.",
+                        "P10–P90 shows the 10th and 90th percentiles weighted by covered time. "
+                        "Heart rate can lag changes in gait.",
                         className="section_note",
                     ),
-                    _table(("Gait", "Covered (s)", "Mean (bpm)", "Peak (bpm)"), [
-                        (gait, f"{seconds:,.1f}", _value(mean), _value(peak))
-                        for gait in GAITS if gait in metrics["gaits"]
-                        for seconds, mean, peak in [metrics["gaits"][gait]]
-                    ], "No assigned gait intervals with heart-rate coverage."),
+                    _table(("Gait", "Assigned (s)", "HR covered (s)", "Mean (bpm)",
+                            "Lowest (bpm)", "Highest (bpm)", "P10–P90 (bpm)"), [
+                        (gait, f'{stats["seconds"]:,.1f}', f'{stats["covered"]:,.1f}',
+                         _value(stats["mean"]), _value(stats["min"]), _value(stats["max"]),
+                         f'{_value(stats["p10"])}–{_value(stats["p90"])}' if stats["p10"] is not None else "—")
+                        for gait in GAITS if (stats := metrics["gaits"].get(gait)) is not None
+                    ], "No assigned gait intervals in this window."),
                 ]),
             ],
             className="interval_tables",
         ),
-        html.Details([
-            html.Summary("Confirmed gait bouts and transitions"),
-            html.P(
-                "A bout needs 10 seconds of the same gait. Short interruptions can occur inside a bout. "
-                "Its observed time excludes those interruptions. Bout times describe the whole bout. "
-                "Transition times are estimated at snapshot boundaries. Means use 10 fully covered seconds on either side.",
-                className="section_note",
-            ),
-            _table(("Gait", "Start (s)", "End (s)", "Assigned (s)"), [
-                (gait, f"{left:g}", f"{right:g}", f"{observed:g}")
-                for gait, left, right, observed in metrics["bouts"]
-            ], "No confirmed bouts in this window."),
-            _table(("From", "To", "Estimated change (s)", "Before (bpm)", "After (bpm)"), [
-                (previous, current, f"{time:g}", _value(before), _value(after))
-                for previous, current, time, before, after in metrics["transitions"]
-            ], "No adjacent confirmed movement-to-movement transitions in this window."),
-        ], className="interval_details"),
-        html.Details([
-            html.Summary("Heart rate after movement stops"),
-            html.P(
-                "Observed BPM drop following a confirmed gait and at least 10 consecutive seconds "
-                "without counted strides. A positive value indicates a lower heart rate. "
-                "Missing checkpoints appear as a dash.",
-                className="section_note",
-            ),
-            _table(
-                ("Previous gait", "Stop (s)", "Observed stop (s)",
-                 *(f"Drop at {seconds} s (bpm)" for seconds in RECOVERY_CHECKPOINTS)),
-                [
-                    (event["gait"], f'{event["start"]:g}', f'{event["end"] - event["start"]:g}',
-                     *(_value(drop) for drop in event["drops"]))
-                    for event in metrics["recovery"]
-                ],
-                "No confirmed movement-to-stop events in this window.",
-            ),
-        ], className="interval_details"),
     ]
+
+
+def recovery_section(event: dict | None):
+    title = html.H2("Heart rate after the final stop")
+    if event is None:
+        return html.Section([
+            title,
+            html.P("No final stop after movement with at least 10 continuous seconds of recorded no-stride time.",
+                   className="section_note"),
+        ], className="card")
+    return html.Section([
+        title,
+        html.P(
+            f'{event["gait"]} → No Stride at {event["start"]:g} s · '
+            f'{event["end"] - event["start"]:g} s of recorded no-stride time. '
+            "A positive drop indicates a lower heart rate. A dash indicates missing coverage.",
+            className="section_note",
+        ),
+        html.Div([
+            _metric("Heart rate at stop", _value(event["baseline"], "bpm")),
+            *[
+                _metric(f"Drop at {seconds} s", _value(drop, "bpm"))
+                for seconds, drop in zip(RECOVERY_CHECKPOINTS, event["drops"])
+            ],
+        ], className="interval_metrics recovery_metrics"),
+    ], className="card")
+
 
 
 def _metric(label, value):

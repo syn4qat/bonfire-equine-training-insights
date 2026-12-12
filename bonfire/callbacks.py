@@ -67,7 +67,7 @@ def register_callbacks(app, initial_export=None) -> None:
     def refresh_summary(data, selection):
         return build_summary(data, *selected_bounds(data, selection))
 
-    graphs = ("heart-timeline", "gait-heart-timeline", "stride-timeline", "frequency-timeline")
+    graphs = ("heart-timeline", "gait-heart-timeline")
     app.clientside_callback(
         ClientsideFunction("bonfire", "syncTimelines"),
         *(Output(graph, "figure") for graph in graphs),
@@ -79,14 +79,21 @@ def register_callbacks(app, initial_export=None) -> None:
         State("timeline-viewport", "data"),
     )
     app.clientside_callback(
+        ClientsideFunction("bonfire", "switchView"),
+        Output("workspace", "className"),
+        Input("workspace-view", "value"),
+    )
+    app.clientside_callback(
         ClientsideFunction("bonfire", "selectInterval"),
         Output("interval-window", "data"),
         Output("interval-start", "value"),
         Output("interval-end", "value"),
         Output("interval-feedback", "children"),
+        Output("gait-selection-status", "children"),
         Input("interval-apply", "n_clicks"),
         Input("interval-use-view", "n_clicks"),
         Input("interval-reset", "n_clicks"),
+        Input("gait-heart-timeline", "clickData"),
         Input("interval-data", "data"),
         State("interval-start", "value"),
         State("interval-end", "value"),

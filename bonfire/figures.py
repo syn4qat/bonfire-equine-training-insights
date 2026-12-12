@@ -7,7 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 
 from bonfire.analysis import GAITS, UNKNOWN_GAIT, SessionAnalysis, format_duration
-from bonfire.intervals import gap_limit
+from bonfire.intervals import gap_limit, stride_intervals
 
 ZONE_COLORS = {
     "No Zone": "#586c82",
@@ -24,7 +24,6 @@ ELAPSED = "Elapsed Time"
 
 @dataclass(frozen=True)
 class DashboardFigures:
-    stride: go.Figure
     heart_rate: go.Figure
     gait_heart_rate: go.Figure
     gait_zones: dict[str, go.Figure]
@@ -38,38 +37,33 @@ def build_figures(session: SessionAnalysis) -> DashboardFigures:
     strides["Heart Rate Display"] = strides["Heart Rate"].map(
         lambda value: f"{value:g} bpm" if pd.notna(value) else "Unavailable"
     )
-    stride = px.scatter(strides, x=TIME_AXIS, y="Gait", custom_data=[ELAPSED])
-    stride.update_traces(
-        marker=dict(color="#087969", size=7, symbol="diamond"),
-        hovertemplate="%{customdata[0]}<br>Inferred gait: %{y}<extra></extra>",
-    )
+    rates = {i.end: f"{60 * i.count / (i.end - i.start):,.1f} strides/min"
+             for i in stride_intervals(session.stride_samples)}
+    strides["Stride frequency"] = strides[TIME_AXIS].map(rates).fillna("—")
     gait_heart_rate = px.scatter(
         strides, x=TIME_AXIS, y="Gait", color="Heart Rate Zone",
         color_discrete_map=ZONE_COLORS, category_orders={"Heart Rate Zone": list(ZONE_COLORS)},
-        custom_data=[ELAPSED, "Heart Rate Display", "Heart Rate Zone"],
+        custom_data=[ELAPSED, "Heart Rate Display", "Heart Rate Zone", "Stride frequency"],
     )
     gait_heart_rate.update_traces(
         marker=dict(size=7),
         hovertemplate=(
             "%{customdata[0]}<br>Inferred gait: %{y}<br>"
-            "%{customdata[1]} · %{customdata[2]}<extra></extra>"
+            "%{customdata[1]} · %{customdata[2]}<br>Stride frequency: %{customdata[3]}<extra></extra>"
         ),
     )
     gait_order = (*GAITS, UNKNOWN_GAIT)[::-1]
     observed_gaits = set(strides["Gait"])
     ticks = [gait for gait in gait_order if gait in observed_gaits]
-    for figure in (stride, gait_heart_rate):
-        figure.update_yaxes(
-            categoryorder="array", categoryarray=gait_order, title="Inferred gait",
-            tickvals=ticks, ticktext=[gait.replace("/Light", "/<br>Light") for gait in ticks],
-        )
-        _style_timeline(figure, samples[TIME_AXIS].iloc[-1])
-        if strides.empty:
-            figure.data = ()
-            _empty(figure, "No stride snapshots in this export")
+    gait_heart_rate.update_yaxes(
+        categoryorder="array", categoryarray=gait_order, title="Inferred gait",
+        tickvals=ticks, ticktext=[gait.replace("/Light", "/<br>Light") for gait in ticks],
+    )
+    _style_timeline(gait_heart_rate, samples[TIME_AXIS].iloc[-1])
+    if strides.empty:
+        _empty(gait_heart_rate, "No stride snapshots in this export")
 
     return DashboardFigures(
-        stride=stride,
         heart_rate=_heart_rate_figure(samples),
         gait_heart_rate=gait_heart_rate,
         gait_zones={
@@ -174,24 +168,3 @@ def _empty(figure: go.Figure, message: str) -> None:
         text=message, x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
         font=dict(color="#435b59", size=13),
     )
-
-
-def build_stride_frequency(stride_intervals, end: float, key: str) -> go.Figure:
-    """Plot rates as horizontal segments over the windows they describe."""
-    time, rates = [], []
-    for left, right, _, count in stride_intervals:
-        rate = 60 * count / (right - left)
-        time.extend((left, right, None))
-        rates.extend((rate, rate, None))
-    figure = go.Figure()
-    if time:
-        figure.add_trace(go.Scatter(
-            x=time, y=rates, mode="lines", line=dict(color="#087969", width=2),
-            connectgaps=False, hovertemplate="%{y:.1f} strides/min<extra></extra>",
-        ))
-    else:
-        _empty(figure, "No usable stride intervals in this export")
-    _style_timeline(figure, end)
-    figure.update_layout(uirevision=key)
-    figure.update_yaxes(title="Strides per minute", rangemode="tozero")
-    return figure

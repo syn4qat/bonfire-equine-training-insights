@@ -33,10 +33,11 @@ The product owner confirmed that the final distance value in the tested export i
 - The heart rate reference is exploratory. Zone methodology retains the approved thresholds and interval inclusivity.
 
 
-## v0.3 first version in development
+## v0.3 in development
 
-- Four linked timelines, an explicit analysis window, and elapsed-time zone and heart-rate summaries extend the existing single-session view. Whole-session KPIs and snapshot distributions remain available.
-- Mixed gait is assigned by the largest usable recorded gait-time change, with faster gait as the tie-breaker. Mixed intervals without usable gait times remain unknown. A bout requires 10 assigned seconds and can bridge documented short interruptions. Snapshot timing limits the precision of transition times.
-- Post-stop heart-rate change is shown only when the no-stride and heart-rate coverage support the checkpoint. It is an exploratory observation. Garmin recovery criteria and clinical interpretation are outside this view.
+- Analysis, Session data and Settings have separate views. Analysis has two linked timelines and a click-to-select gait window. Stride frequency is in the gait tooltip and interval summary. Session data holds the snapshot distributions and stride table.
+- Mixed gait uses the largest usable recorded gait-time change, with faster gait as the tie-breaker. A click extends across interruptions shorter than 10 seconds. Missing or unknown intervals break the window. Selections with less than 10 assigned seconds are labeled as short segments.
+- Gait statistics report assigned seconds, heart-rate coverage, the time-weighted mean and P10/P90, and the observed minimum and maximum. Heart rate can lag gait.
+- Recovery is a session-level reading for the final continuous recorded no-stride period after movement. Checkpoints require recorded stride and heart-rate coverage. This applies independently of Garmin recovery settings.
 - Interval distance requires recorded readings at both selected bounds and nondecreasing readings in between. The interpretation relies on cumulative distance.
-- One session remains active at a time. The interval analysis layer can support a later comparison design after coverage and method compatibility are specified.
+- One session remains active at a time. The archive and weekly comparison plan is pending an example Garmin ZIP.

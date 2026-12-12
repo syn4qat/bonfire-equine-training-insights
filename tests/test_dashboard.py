@@ -25,7 +25,7 @@ def test_session_overview_and_grid(session):
     assert [card.children[1].children for card in cards] == [
         "00:00:12", "195 bpm", "Unavailable", "5"
     ]
-    grid = view.children[-1].children[1]
+    grid = view.children[-1].children[-1].children[1]
     assert [row["Gait"] for row in grid.rowData] == ["Unknown", "Walk", "Trot/Jog", "Walk"]
     assert [row["Heart Rate Zone"] for row in grid.rowData] == [
         "No Zone", "Zone 2", "Zone 5", "No Data"
@@ -53,7 +53,7 @@ def test_timelines_show_elapsed_seconds_and_do_not_bridge_missing_hr():
     assert list(trace.x) == [0, 1, None, 8, 12]
     assert list(trace.y) == [100, 195, None, 100, 195]
     assert not trace.connectgaps
-    assert figures.heart_rate.layout.xaxis.range == figures.stride.layout.xaxis.range
+    assert figures.heart_rate.layout.xaxis.range == figures.gait_heart_rate.layout.xaxis.range
 
 
 def test_optional_measurements_can_all_be_blank():
@@ -63,8 +63,8 @@ def test_optional_measurements_can_all_be_blank():
     session = analyze_session(export)
     figures = build_figures(session)
     assert session.stride_samples.empty and pd.isna(session.peak_heart_rate)
-    assert not figures.heart_rate.data and not figures.stride.data
-    assert "No stride snapshots" in figures.stride.layout.annotations[0].text
+    assert not figures.heart_rate.data and not figures.gait_heart_rate.data
+    assert "No stride snapshots" in figures.gait_heart_rate.layout.annotations[0].text
 
 
 def test_dashboard_starts_empty_and_can_preload_csv_from_another_directory(tmp_path, monkeypatch):
@@ -184,3 +184,11 @@ def test_analysis_key_tracks_uploads_and_stays_on_reference_change(update):
     assert replacement["analysis-session-key"]["data"] != first
     failure = update([upload("a,b")], filename=filename, key=first)
     assert failure["analysis-session-key"]["data"] is None
+
+
+def test_stride_frequency_is_in_gait_hover(session):
+    chart = build_figures(session).gait_heart_rate
+    by_time = {x: details[3] for trace in chart.data for x, details in zip(trace.x, trace.customdata)}
+    assert by_time[0] == "—"
+    assert by_time[4] == "45.0 strides/min"
+    assert by_time[8] == "60.0 strides/min"

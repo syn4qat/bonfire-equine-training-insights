@@ -54,13 +54,6 @@ body { margin: 0; }
     padding: 28px clamp(16px, 4vw, 48px) 48px;
 }
 
-.controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    gap: 16px;
-    margin-bottom: 18px;
-}
-
 .card, .kpi_card {
     min-width: 0;
     background: var(--surface);
@@ -71,7 +64,7 @@ body { margin: 0; }
 
 .card { padding: clamp(14px, 2.4vw, 24px); }
 .card h2 { margin: 0; font-size: 19px; line-height: 1.25; letter-spacing: -.02em; }
-.controls h2 { margin-bottom: 14px; }
+.upload_card h2, .settings_card h2 { margin-bottom: 14px; }
 
 .upload_area {
     border: 2px dashed #91aaa0;
@@ -97,18 +90,6 @@ body { margin: 0; }
 }
 
 .upload_prompt strong { color: var(--accent); font-size: 16px; }
-.upload_icon {
-    display: grid;
-    place-items: center;
-    border-radius: 9px;
-    background: #d6ebe0;
-    color: #14594c;
-    width: 34px;
-    height: 34px;
-    font-size: 22px;
-    margin-bottom: 5px;
-}
-
 .control_hint, .section_note, .empty_session p, .subtitle {
     color: var(--muted);
     font-size: 14px;
@@ -197,16 +178,13 @@ body { margin: 0; }
 
 .dash-graph { min-width: 0; }
 .primary_timeline { height: clamp(540px, 68vh, 740px); margin-top: 8px; }
-.stride_timeline { height: clamp(360px, 46vh, 480px); margin-top: 8px; }
 .distribution_graph { height: 210px; }
 .ag-theme-alpine { margin-top: 14px; }
 
 @media (max-width: 760px) {
-    .controls { grid-template-columns: minmax(0, 1fr); }
     .kpi_container { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dashboard { padding-top: 18px; }
     .primary_timeline { height: 520px; }
-    .stride_timeline { height: 360px; }
 }
 
 .interval_controls {
@@ -247,5 +225,34 @@ body { margin: 0; }
     font-variant-numeric: tabular-nums;
 }
 .interval_zone { border-left: 4px solid; padding-left: 6px; }
-.interval_details { border-top: 1px solid var(--line); padding-block: 10px; }
-.interval_details summary { font-weight: 700; cursor: pointer; }
+
+.workspace_tabs { margin-bottom: 16px; }
+.workspace_tabs .workspace_tab {
+    padding: 12px 8px;
+    color: var(--ink);
+    background-color: var(--surface);
+}
+.workspace_tabs .workspace_tab_selected {
+    border-top-color: var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+}
+.upload_card { margin-bottom: 16px; }
+.upload_card .upload_prompt { padding-block: 12px; }
+.settings_panel, .analysis_panel, .data_panel { display: none; }
+.view-analysis .analysis_panel, .view-data .data_panel {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+.view-data .upload_card, .view-settings .upload_card,
+.view-settings .session_view { display: none; }
+.view-settings .settings_panel { display: block; }
+.analysis_panel a { color: var(--accent); }
+#gait-selection-status:empty { display: none; }
+#gait-selection-status { font-weight: 650; }
+.recovery_metrics { margin-top: 12px; }
+.interval_tables > div { min-width: 0; }
+@media (min-width: 1100px) {
+    .interval_tables { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}

@@ -1,16 +1,19 @@
 window.dash_clientside = window.dash_clientside || {};
 
 window.dash_clientside.bonfire = {
-    syncTimelines(heart, combined, stride, frequency, session, selection, heartFigure,
-                  combinedFigure, strideFigure, frequencyFigure, viewport) {
+    switchView(view) {
+        return "dashboard view-" + view;
+    },
+
+    syncTimelines(heart, combined, session, selection, heartFigure, combinedFigure, viewport) {
         const skip = window.dash_clientside.no_update;
-        const events = [heart, combined, stride, frequency];
-        const figures = [heartFigure, combinedFigure, strideFigure, frequencyFigure];
+        const events = [heart, combined];
+        const figures = [heartFigure, combinedFigure];
         if (!session || figures.some(figure => !figure)) {
             return [...figures.map(() => skip), skip];
         }
 
-        const ids = ["heart-timeline", "gait-heart-timeline", "stride-timeline", "frequency-timeline"];
+        const ids = ["heart-timeline", "gait-heart-timeline"];
         const trigger = window.dash_clientside.callback_context.triggered_id;
         const source = ids.indexOf(trigger);
         const padding = Math.max(session.end * 0.02, 0.5);
@@ -62,31 +65,49 @@ window.dash_clientside.bonfire = {
         return [...updated, newViewport];
     },
 
-    selectInterval(apply, useView, reset, session, start, end, viewport, selection) {
+    selectInterval(apply, useView, reset, gaitClick, session, start, end, viewport, selection) {
         const skip = window.dash_clientside.no_update;
         if (!session) {
-            return [skip, skip, skip, skip];
+            return [skip, skip, skip, skip, skip];
         }
 
-        const trigger = window.dash_clientside.callback_context.triggered_id;
-        if (trigger === "interval-data" || !trigger) {
+        const context = window.dash_clientside.callback_context;
+        const trigger = context.triggered_id;
+        if (!trigger || context.triggered.some(event => event.prop_id === "interval-data.data")) {
             if (selection?.key === session.key) {
                 const [from, to] = selection.range || [0, session.end];
-                return [skip, from, to, ""];
+                return [skip, from, to, "", selection.note || ""];
             }
-            return [{key: session.key, range: null}, 0, session.end, ""];
+            return [{key: session.key, range: null}, 0, session.end, "", ""];
         }
-        if (trigger === "interval-reset") {
-            return [{key: session.key, range: null}, 0, session.end, ""];
+        if (trigger === "interval-reset" && reset) {
+            return [{key: session.key, range: null}, 0, session.end, "", ""];
         }
-        if (trigger === "interval-use-view") {
+        if (trigger === "gait-heart-timeline") {
+            const point = gaitClick?.points?.[0];
+            if (!point) {
+                return [skip, skip, skip, skip, skip];
+            }
+            const window = session.bout_windows.find(row => row[0] === point.x && row[3] === point.y);
+            if (!window) {
+                return [skip, skip, skip, skip, "An assigned gait and valid stride interval are needed to select a bout."];
+            }
+            const [, from, to, gait, assigned] = window;
+            const kind = assigned >= session.minimum_bout_seconds ? "bout" : "short segment";
+            const show = value => String(Number(value.toFixed(3)));
+            const note = `${gait} ${kind} · ${show(from)}–${show(to)} s · ${show(assigned)} s assigned`;
+            return [{key: session.key, range: [from, to], note}, from, to, "", note];
+        }
+        if (trigger === "interval-use-view" && useView) {
             const visible = viewport?.key === session.key ? viewport.range : [0, session.end];
             start = Math.max(0, visible[0]);
             end = Math.min(session.end, visible[1]);
+        } else if (trigger !== "interval-apply" || !apply) {
+            return [skip, skip, skip, skip, skip];
         }
         if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > session.end || start >= end) {
-            return [skip, skip, skip, "Enter a start and end within the session, with the end later than the start."];
+            return [skip, skip, skip, "Enter a start and end within the session, with the end later than the start.", skip];
         }
-        return [{key: session.key, range: [start, end]}, start, end, ""];
+        return [{key: session.key, range: [start, end]}, start, end, "", ""];
     },
 };
