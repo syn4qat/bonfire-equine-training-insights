@@ -23,7 +23,7 @@ The product owner confirmed that the final distance value in the tested export i
 - Final verification used a fresh Python 3.12 environment. The full 36-test suite, dependency consistency check and Chromium smoke test passed. The Python runtime dependency audit found no known vulnerabilities, and the secret scan reported zero candidates. Removed screenshots returned HTTP 404.
 - Release examples and test fixtures use synthetic input. The legacy export and screenshots were removed from the release tree. They remain in older Git commits.
 
-## Remaining limits
+## v0.2 release limits
 
 - Only one session is displayed. Input compatibility is limited to the documented Garmin Blaze headers and CSV format. No session history, persistence, GPS analysis or multi-session comparisons are available.
 - Distribution percentages count valid observations. They do not estimate time spent in a zone. Irregular sampling is retained and displayed on the actual elapsed-time scale.
@@ -33,11 +33,17 @@ The product owner confirmed that the final distance value in the tested export i
 - The heart rate reference is exploratory. Zone methodology retains the approved thresholds and interval inclusivity.
 
 
-## v0.3 in development
+## v0.3 on main
 
 - Analysis, Session data and Settings have separate views. Analysis has two linked timelines and a click-to-select gait window. Stride frequency is in the gait tooltip and interval summary. Session data holds the snapshot distributions and stride table.
 - Mixed gait uses the largest usable recorded gait-time change, with faster gait as the tie-breaker. A click extends across interruptions shorter than 10 seconds. Missing or unknown intervals break the window. Selections with less than 10 assigned seconds are labeled as short segments.
 - Gait statistics report assigned seconds, heart-rate coverage, the time-weighted mean and P10/P90, and the observed minimum and maximum. Heart rate can lag gait.
 - Recovery is a session-level reading for the final continuous recorded no-stride period after movement. Checkpoints require recorded stride and heart-rate coverage. This applies independently of Garmin recovery settings.
 - Interval distance requires recorded readings at both selected bounds and nondecreasing readings in between. The interpretation relies on cumulative distance.
-- One session remains active at a time. The archive and weekly comparison plan is pending an example Garmin ZIP.
+## v0.4 in development
+
+- The training diary imports paired Garmin Blaze files from a direct ZIP or a single wrapper ZIP into local SQLite. It retains the original summary and time series, and reports duplicate, conflicting and invalid activities.
+- Weekly zone estimates use one saved reference per horse. The archive has timestamp offsets, so weeks follow the local activity start dates. The diary exposes unknown heart-rate time, edge-week uncertainty and distance coverage.
+- The weekly chart opens session choices, and an imported activity opens the existing single-session analyzer. Session data includes the Garmin summary.
+- Bout comparisons use the same horse, activity type and gait. Profiles align at bout onset and use the covered period after the first 10 seconds for summary metrics. Recovery groups use the preceding gait and 10-bpm stop range as a proxy for similar effort. Heart-rate lag, terrain and conditions can still affect comparisons.
+- The supplied archive has one horse, so tests use synthetic examples for isolation and time-zone boundaries. Horse identity currently uses the exported name.

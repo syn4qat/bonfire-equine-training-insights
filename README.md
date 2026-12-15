@@ -2,13 +2,13 @@
 
 Bonfire is an independent Python dashboard for exploring training sessions exported from Garmin Blaze. It uses Dash, Plotly, Pandas and Dash AG Grid to show session metrics, inferred gait, heart rate and stride observations.
 
-## Bonfire v0.3 development preview
+## Bonfire v0.4 development preview
 
-Open and replace a single training session with a CSV upload. Explore heart rate and gait on full-width interactive timelines with zoom, pan and hover. Secondary charts summarize heart rate zones by gait, and the paginated stride table supports sorting and filtering.
+Import Garmin Blaze ZIP exports into a local training diary. Review weekly duration and time in heart-rate zones, open any imported session for the interactive timelines, and compare gait bouts and final-stop recovery across sessions. Individual CSV uploads are available in **Analysis**.
 
 ## Get started
 
-Use Python 3.11 or newer. The v0.2 workflow was verified with Python 3.12.
+Use Python 3.11 or newer. GitHub Actions uses Python 3.12.
 
 ```bash
 git clone https://github.com/syn4qat/bonfire-equine-training-insights.git
@@ -26,6 +26,17 @@ On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1
 3. Drop a different file to replace the session. A rejected file clears the previous result and shows the reason.
 
 The browser sends the CSV to the local Dash process for in-memory analysis. Reloading clears the browser's selection. Start Bonfire on your own computer using the default loopback address. The development server has no user authentication. Keep personal sessions outside the checkout or in the ignored `data/` directory, and use the synthetic fixture for demonstrations.
+
+## Use the training diary
+
+1. Open **Training diary** and upload the Garmin ZIP. Each activity folder needs a UTF-8 `ActivitySummary.csv` and `TimeSeriesData.csv`. Bonfire accepts the export ZIP directly or inside one wrapper ZIP. **Import details** lists new sessions, duplicates and activities needing review.
+2. Select a horse. Set and save its zone reference to compare the weeks using the same thresholds. Click a weekly bar or select its start date, then choose a session and **Open in Analysis**. Session data includes the original Garmin summary alongside the existing analysis.
+3. Choose an activity type and gait, then select two to eight bouts. The timelines start at the bout onset. The comparison uses continuous bouts of at least 30 seconds with at least 90% heart-rate coverage after the first 10 seconds. Mean stride frequency uses complete stride intervals after settling. The cadence plot shows median heart rate and P10–P90.
+4. Choose a group in **Final-stop recovery** to compare eligible 10-, 30- and 60-second drops. Groups use the same activity type, preceding gait and 10-bpm stop-heart-rate band as a proxy for comparable effort. Each checkpoint shows its own session count.
+
+The diary stores imports and per-horse references in `data/diary.sqlite3`, an ignored local database. Set `BONFIRE_DIARY_PATH` to use another file. Imported activities persist across restarts. Bonfire groups records by the exported horse name and uses the activity's local start date. Weeks at the edges of the recorded date range may be partial. Weekly distance counts only sessions whose nondecreasing time-series distance agrees with the Garmin summary within one meter. Identical repeat imports reuse the first entry. Exports with the same horse and start time but different contents are reported for review.
+
+The upload cap is 32 MiB for the ZIP, 128 MiB of advertised unpacked members and 10 MiB per CSV. Bonfire reads members in memory.
 
 ## Analyze a training interval
 
@@ -50,7 +61,7 @@ Each file must identify one horse and activity type. Metadata can be blank on in
 - **After the final stop.** Recovery uses only the last recorded, continuous no-stride period after movement, with at least 10 seconds of zero counts and stride observations near the end of the session. The table reports BPM drops at 10, 30 and 60 seconds where heart-rate and no-stride coverage reach the checkpoint. This is a descriptive measure.
 - **Distribution.** Donuts report the share of valid heart rate observations within each inferred gait. They show missing or invalid readings separately. Sample shares can differ from elapsed-time shares, particularly with irregular sampling.
 
-Bonfire displays one session at a time and has no saved session history or GPS view. Large uploads can take longer to redraw. The visualizations are exploratory. They are not veterinary advice or validated recommendations for a horse's training intensity.
+The Analysis view displays one session at a time. The diary summarizes recorded training and highlights missing heart-rate coverage. Large archives can take longer to process. The visualizations are exploratory. They are not veterinary advice or validated recommendations for a horse's training intensity.
 
 ## Develop and test
 
@@ -62,7 +73,7 @@ python -m pytest
 
 The tests use synthetic CSV data and Dash's HTTP test client. GitHub Actions runs the same suite on Python 3.12. To verify the UI manually, upload the fixture, set the reference to 140 bpm in **Settings**, and check that the first stride observation changes from No Zone to Zone 3. Drop a CSV with missing headers and check that the error replaces the session view. Select the fixture again, open **Session data** to try sorting and filtering the stride grid, and resize the browser to a narrow viewport. Set the analysis window to 2–8 seconds and check that the zone-time table shows six covered seconds. Use a chart zoom to set a different window and check that only **Use chart view** updates the selection.
 
-`app.py` composes the application. Python callers can preload a session with `create_app(csv_path=..., zone_reference_bpm=...)`. The `bonfire/` package separates CSV validation, analysis, figures, layout and callbacks. The analysis layer is independent of Dash.
+`app.py` composes the application. Python callers can preload a session with `create_app(csv_path=..., zone_reference_bpm=...)` and pass `diary_path` to choose a separate diary database. The `bonfire/` package separates CSV validation, analysis, figures, layout and callbacks. The analysis layer is independent of Dash.
 
 See the [project status](docs/PROJECT_STATUS.md), [development plan](docs/DEVELOPMENT_PLAN.md), and [changelog](CHANGELOG.md) for limitations and priorities.
 

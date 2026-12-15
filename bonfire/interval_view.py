@@ -68,7 +68,7 @@ def build_summary(data: dict, start: float, end: float):
             [
                 html.Div([
                     html.H3("Estimated time in heart rate zones"),
-                    _table(
+                    analysis_table(
                         ("Zone", "Time (s)", "Share of covered time"),
                         [
                             (html.Span(zone, style={"borderColor": ZONE_COLORS[zone]},
@@ -85,7 +85,7 @@ def build_summary(data: dict, start: float, end: float):
                         "Heart rate can lag changes in gait.",
                         className="section_note",
                     ),
-                    _table(("Gait", "Assigned (s)", "HR covered (s)", "Mean (bpm)",
+                    analysis_table(("Gait", "Assigned (s)", "HR covered (s)", "Mean (bpm)",
                             "Lowest (bpm)", "Highest (bpm)", "P10–P90 (bpm)"), [
                         (gait, f'{stats["seconds"]:,.1f}', f'{stats["covered"]:,.1f}',
                          _value(stats["mean"]), _value(stats["min"]), _value(stats["max"]),
@@ -134,7 +134,7 @@ def _value(value, unit=""):
     return f"{value:,.1f}".removesuffix(".0") + (f" {unit}" if unit else "") if value is not None else "—"
 
 
-def _table(headers, rows, empty="No observations in this window."):
+def analysis_table(headers, rows, empty="No observations in this window."):
     if not rows:
         return html.P(empty, className="section_note")
     return html.Div(
