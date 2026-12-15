@@ -1,6 +1,6 @@
 # Bonfire project status
 
-Bonfire v0.2.0 is the first interactive single-session release, built on the engineering foundation. The product owner approved the functionality. The final merge and publication are pending product-owner action.
+Bonfire v0.2.0 is the first interactive single-session release, built on the engineering foundation. The product owner approved the functionality. The product owner merged v0.2.0 into main.
 
 | Area | Foundation | v0.2 |
 | --- | --- | --- |
@@ -31,3 +31,13 @@ The product owner confirmed that the final distance value in the tested export i
 - The distance metric retains the maximum valid value. In a cumulative export like the one reviewed, the final recorded distance is the session total. Other export variants may use different semantics.
 - The application is intended for local use. Its Dash development server has no user authentication.
 - The heart rate reference is exploratory. Zone methodology retains the approved thresholds and interval inclusivity.
+
+
+## v0.3 in development
+
+- Analysis, Session data and Settings have separate views. Analysis has two linked timelines and a click-to-select gait window. Stride frequency is in the gait tooltip and interval summary. Session data holds the snapshot distributions and stride table.
+- Mixed gait uses the largest usable recorded gait-time change, with faster gait as the tie-breaker. A click extends across interruptions shorter than 10 seconds. Missing or unknown intervals break the window. Selections with less than 10 assigned seconds are labeled as short segments.
+- Gait statistics report assigned seconds, heart-rate coverage, the time-weighted mean and P10/P90, and the observed minimum and maximum. Heart rate can lag gait.
+- Recovery is a session-level reading for the final continuous recorded no-stride period after movement. Checkpoints require recorded stride and heart-rate coverage. This applies independently of Garmin recovery settings.
+- Interval distance requires recorded readings at both selected bounds and nondecreasing readings in between. The interpretation relies on cumulative distance.
+- One session remains active at a time. The archive and weekly comparison plan is pending an example Garmin ZIP.

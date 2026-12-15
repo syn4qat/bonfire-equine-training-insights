@@ -10,6 +10,10 @@ from bonfire.data import STRIDE_GAITS, prepare_session
 DEFAULT_ZONE_REFERENCE_BPM = 216
 GAITS = (*STRIDE_GAITS.values(), "No Stride")
 UNKNOWN_GAIT = "Unknown"
+GAIT_TIME_COLUMNS = {
+    gait: f"Time in Gait {gait}" for gait in STRIDE_GAITS.values()
+}
+REST_TIME_COLUMN = "Time in Gait Rest"
 ZONES = ("No Zone", "Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5")
 ZONE_FRACTIONS = (0.5, 0.6, 0.7, 0.8, 0.9)
 
@@ -107,10 +111,42 @@ def _analyze_strides(samples: pd.DataFrame) -> pd.DataFrame:
 
     deltas = strides[list(delta_gaits)]
     valid = deltas.notna().all(axis=1) & deltas.ge(0).all(axis=1)
-    largest = deltas.max(axis=1)
-    unique_winner = deltas.eq(largest, axis=0).sum(axis=1).eq(1)
-    inferred = deltas.loc[valid & largest.gt(0) & unique_winner]
+    active_counts = deltas.gt(0).sum(axis=1)
     strides["Gait"] = UNKNOWN_GAIT
-    strides.loc[valid & largest.eq(0), "Gait"] = "No Stride"
-    strides.loc[inferred.index, "Gait"] = inferred.idxmax(axis=1).map(delta_gaits)
+    strides.loc[valid & active_counts.eq(0), "Gait"] = "No Stride"
+    single = deltas.loc[valid & active_counts.eq(1)]
+    strides.loc[single.index, "Gait"] = single.idxmax(axis=1).map(delta_gaits)
+
+    timed_gaits = _gaits_by_duration(strides, valid)
+    moving = timed_gaits.index[active_counts.loc[timed_gaits.index].gt(0)]
+    strides.loc[moving, "Gait"] = timed_gaits.loc[moving]
+    # Recorded movement conflicts with a zero-count interval. Do not treat it as rest.
+    strides.loc[timed_gaits.index.difference(moving), "Gait"] = UNKNOWN_GAIT
+    strides["Stride Increase"] = deltas.sum(axis=1).where(valid)
     return strides.drop(columns=strides.filter(like="Recovery").columns)
+
+
+def _gaits_by_duration(strides: pd.DataFrame, valid_counts: pd.Series) -> pd.Series:
+    # Fastest first. idxmax preserves this order when durations are equal.
+    columns = list(GAIT_TIME_COLUMNS.values())
+    if not set(columns).issubset(strides.columns):
+        return pd.Series(dtype=str)
+    has_rest = REST_TIME_COLUMN in strides.columns
+    if has_rest:
+        columns.append(REST_TIME_COLUMN)
+
+    def parse_clock(values: pd.Series) -> pd.Series:
+        clock = values.astype("string")
+        valid = clock.str.fullmatch(r"[0-9]{1,6}:[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?")
+        return pd.to_timedelta(clock.where(valid), errors="coerce")
+
+    changes = strides[columns].apply(parse_clock).diff().apply(lambda delta: delta.dt.total_seconds())
+    elapsed = strides["Activity Duration timedelta"].diff().dt.total_seconds()
+    complete = changes.notna().all(axis=1) & changes.ge(0).all(axis=1)
+    difference = changes.sum(axis=1) - elapsed
+    reconciles = difference.abs().le(1e-6) if has_rest else difference.le(1e-6)
+    movement = changes[list(GAIT_TIME_COLUMNS.values())]
+    usable = valid_counts & complete & reconciles & movement.max(axis=1).gt(0)
+    return movement.loc[usable].idxmax(axis=1).map(
+        {column: gait for gait, column in GAIT_TIME_COLUMNS.items()}
+    )

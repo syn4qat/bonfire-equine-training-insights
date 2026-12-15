@@ -6,6 +6,8 @@ from dash import dcc, html
 
 from bonfire.analysis import SessionAnalysis, ZONES, zone_thresholds
 from bonfire.figures import DashboardFigures, ZONE_COLORS
+from bonfire.interval_view import interval_section, recovery_section
+from bonfire.intervals import build_interval_data
 
 
 def build_layout(reference_bpm: float, initial_view=None) -> html.Main:
@@ -28,68 +30,73 @@ def build_layout(reference_bpm: float, initial_view=None) -> html.Main:
             ),
             html.Div(
                 [
-                    html.Div(
-                        [
-                            html.Section(
-                                [
-                                    html.H2("Training session"),
-                                    dcc.Upload(
-                                        id="session-upload",
-                                        children=html.Div(
-                                            [
-                                                html.Span("↑", className="upload_icon",
-                                                          **{"aria-hidden": "true"}),
-                                                html.Strong("Choose a CSV file"),
-                                                html.Span("or drop a Garmin Blaze export here"),
-                                            ],
-                                            className="upload_prompt",
-                                        ),
-                                        className="upload_area",
-                                        className_active="upload_active",
-                                        multiple=True,
-                                    ),
-                                    html.P("One session · UTF-8 CSV · up to 10 MiB",
-                                           className="control_hint"),
-                                ],
-                                className="card upload_card",
-                            ),
-                            html.Section(
-                                [
-                                    html.H2("Heart rate settings"),
-                                    html.Label("Maximum heart rate reference (bpm)",
-                                               htmlFor="zone-reference"),
-                                    dcc.Input(
-                                        id="zone-reference", type="number", min=0, step="any",
-                                        value=reference_bpm, debounce=True,
-                                        className="reference_input",
-                                    ),
-                                    html.P(
-                                        "Sets zone boundaries. The session peak is shown separately. "
-                                        "Zones are exploratory.",
-                                        className="control_hint",
-                                    ),
-                                    html.Div(zone_key(reference_bpm), id="zone-boundaries"),
-                                ],
-                                className="card settings_card",
-                            ),
+                    dcc.Tabs(
+                        id="workspace-view", value="analysis", className="workspace_tabs",
+                        children=[
+                            dcc.Tab(label=label, value=value, className="workspace_tab",
+                                    selected_className="workspace_tab_selected")
+                            for label, value in (
+                                ("Analysis", "analysis"), ("Session data", "data"),
+                                ("Settings", "settings"),
+                            )
                         ],
-                        className="controls",
                     ),
+                    html.Section(
+                        [
+                            html.H2("Training session"),
+                            dcc.Upload(
+                                id="session-upload",
+                                children=html.Div(
+                                    [html.Strong("Choose a CSV file"),
+                                     html.Span("or drop a Garmin Blaze export here")],
+                                    className="upload_prompt",
+                                ),
+                                className="upload_area",
+                                className_active="upload_active",
+                                multiple=True,
+                            ),
+                            html.P("One session · UTF-8 CSV · up to 10 MiB",
+                                   className="control_hint"),
+                        ],
+                        className="card upload_card",
+                    ),
+                    html.Section(
+                        [
+                            html.H2("Heart rate settings"),
+                            html.Label("Maximum heart rate reference (bpm)", htmlFor="zone-reference"),
+                            dcc.Input(
+                                id="zone-reference", type="number", min=0, step="any",
+                                value=reference_bpm, debounce=True, className="reference_input",
+                            ),
+                            html.P(
+                                "Sets zone boundaries. The session peak is shown separately. "
+                                "Zones are exploratory.",
+                                className="control_hint",
+                            ),
+                            html.Div(zone_key(reference_bpm), id="zone-boundaries"),
+                        ],
+                        className="card settings_card settings_panel",
+                    ),
+                    dcc.Store(id="analysis-session-key"),
+                    dcc.Store(id="interval-window"),
+                    dcc.Store(id="timeline-viewport"),
                     html.Div(id="session-feedback", role="status", **{"aria-live": "polite"}),
                     dcc.Loading(
                         html.Div(
                             initial_view if initial_view is not None else empty_session(),
-                            id="session-view",
+                            id="session-view", className="session_view",
                         ),
                         custom_spinner=html.Div("Analyzing session…", className="loading_status",
                                                 role="status"),
                         overlay_style={"visibility": "hidden"},
                     ),
                 ],
-                className="dashboard",
+                id="workspace",
+                className="dashboard view-analysis",
             ),
         ]
     )
+
 
 
 def zone_key(reference_bpm: float):
@@ -123,28 +130,25 @@ def empty_session():
     return html.Section(
         [
             html.H2("Your session overview"),
-            html.P("Select a CSV above to see session metrics, heart rate and gait timelines, "
+            html.P("Select a CSV in Analysis to see session metrics, heart rate and gait timelines, "
                    "and the stride observation table."),
         ],
         className="card empty_session",
     )
 
 
-def build_session_view(session: SessionAnalysis, figures: DashboardFigures) -> html.Div:
+def build_session_view(
+    session: SessionAnalysis, figures: DashboardFigures, key: str = "preloaded-session",
+) -> html.Div:
     kpis = (
         ("Session duration", session.duration),
         ("Recorded peak heart rate", _measurement(session.peak_heart_rate, "bpm")),
         ("Maximum recorded distance", _measurement(session.distance, "m")),
         ("Recorded observations", f"{len(session.samples):,}"),
     )
-    timelines = (
-        ("Heart rate over time", figures.heart_rate, "primary_timeline",
-         "Segments use the ending observation’s zone. Missing readings leave gaps."),
-        ("Gait and heart rate", figures.gait_heart_rate, "primary_timeline",
-         "Each point pairs the inferred gait with the heart rate at that snapshot."),
-        ("Inferred gait over time", figures.stride, "stride_timeline",
-         "Gait comes from changes between successive stride counter snapshots."),
-    )
+    for figure in (figures.heart_rate, figures.gait_heart_rate):
+        figure.update_layout(uirevision=key)
+    interval_data = build_interval_data(session, key)
     return html.Div(
         [
             html.Div(
@@ -165,31 +169,56 @@ def build_session_view(session: SessionAnalysis, figures: DashboardFigures) -> h
                 ],
                 className="kpi_container",
             ),
-            *[
-                html.Section(
-                    [html.H2(title), html.P(note, className="section_note"), _graph(figure, graph_class)],
-                    className="card",
-                )
-                for title, figure, graph_class, note in timelines
-            ],
-            html.Section(
+            html.Div(
                 [
-                    html.H2("Heart rate zone distribution by gait"),
-                    html.P(
-                        "Shares are based on snapshots with an inferred gait and valid heart rate. "
-                        "They describe the number of observations. Sampling intervals can vary.",
-                        className="section_note",
+                    html.Section(
+                        [
+                            html.H2("Heart rate over time"),
+                            html.P("Segments use the ending observation’s zone. Missing readings and long gaps break the line.",
+                                   className="section_note"),
+                            _graph(figures.heart_rate, "primary_timeline", id="heart-timeline"),
+                        ],
+                        className="card",
                     ),
-                    html.Div(
-                        [_graph(figure, "distribution_graph") for figure in figures.gait_zones.values()],
-                        className="donut_container",
+                    html.Section(
+                        [
+                            html.H2("Gait and heart rate"),
+                            html.P("Click a gait point to select its bout. Hover to see heart rate and stride frequency.",
+                                   className="section_note"),
+                            html.P(id="gait-selection-status", role="status", className="section_note"),
+                            html.A("Jump to interval summary", href="#interval-summary"),
+                            _graph(figures.gait_heart_rate, "primary_timeline", id="gait-heart-timeline"),
+                        ],
+                        className="card",
+                    ),
+                    interval_section(interval_data),
+                    recovery_section(interval_data["recovery"]),
+                ],
+                className="session_panels analysis_panel",
+            ),
+            html.Div(
+                [
+                    html.Section(
+                        [
+                            html.H2("Heart rate zone distribution by gait"),
+                            html.P(
+                                "Shares count snapshots with an assigned gait and valid heart rate. "
+                                "They are based on observations.",
+                                className="section_note",
+                            ),
+                            html.Div(
+                                [_graph(figure, "distribution_graph") for figure in figures.gait_zones.values()],
+                                className="donut_container",
+                            ),
+                        ],
+                        className="card",
+                    ),
+                    html.Section(
+                        [html.H2("Stride observations"), _stride_grid(session.stride_samples)],
+                        className="card",
                     ),
                 ],
-                className="card",
-            ),
-            html.Section(
-                [html.H2("Stride observations"), _stride_grid(session.stride_samples)],
-                className="card",
+                className="session_panels data_panel",
             ),
         ],
         className="session_results",
@@ -200,9 +229,9 @@ def _measurement(value: float, unit: str) -> str:
     return f"{value:,.6g} {unit}" if pd.notna(value) else "Unavailable"
 
 
-def _graph(figure, class_name):
+def _graph(figure, class_name, **props):
     return html.Div(
-        dcc.Graph(figure=figure, responsive=True, config={"displaylogo": False}),
+        dcc.Graph(figure=figure, responsive=True, config={"displaylogo": False}, **props),
         className=class_name,
     )
 

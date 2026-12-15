@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — v0.3 interval analytics
+
+- Added synchronized heart-rate and gait timelines, click-to-select bouts, elapsed-time zone estimates and time-weighted gait statistics.
+- Combined gait, heart rate and interval stride frequency in one interactive chart. Split analysis, snapshot data and heart-rate settings into separate views.
+- Mixed gait uses recorded time, then faster gait for a tie. Mixed snapshots without usable times are unknown.
+- Added observed BPM changes after the final recorded stop and time-weighted P10–P90 alongside the measured heart-rate extremes.
+
 ## v0.2.0 — Interactive training analytics
 
 - Added local drag-and-drop CSV loading, file replacement, validation feedback and an initial dashboard without a preselected session.
