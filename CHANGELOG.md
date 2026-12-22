@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased — v0.3 interval analytics
+## v0.4.0 — Training diary
+
+- Added monthly heart-rate box plots by gait with high and low flags, session links and a review table.
+- Added local Garmin ZIP import with duplicate and conflicting re-export detection, an import report and a persistent SQLite diary.
+- Added per-horse heart-rate references, weekly zone and unknown time, recorded duration, distance coverage and drill-down into v0.3 Analysis.
+- Added onset-aligned cadence and heart-rate charts for comparable gait bouts, with cadence versus median heart rate and P10–P90.
+- Added final-stop recovery trends grouped by activity type, gait and stop-heart-rate band, with checkpoint eligibility counts.
+
+## v0.3 — Interval analytics
 
 - Added synchronized heart-rate and gait timelines, click-to-select bouts, elapsed-time zone estimates and time-weighted gait statistics.
 - Combined gait, heart rate and interval stride frequency in one interactive chart. Split analysis, snapshot data and heart-rate settings into separate views.

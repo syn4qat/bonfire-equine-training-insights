@@ -249,12 +249,12 @@ def _gait_statistics(seconds: float, heart_by_bpm: dict, extrema: tuple) -> dict
         "mean": sum(bpm * duration for bpm, duration in heart_by_bpm.items()) / covered if covered else None,
         "min": low,
         "max": high,
-        "p10": _weighted_percentile(heart_by_bpm, covered * 0.10),
-        "p90": _weighted_percentile(heart_by_bpm, covered * 0.90),
+        "p10": weighted_percentile(heart_by_bpm, covered * 0.10),
+        "p90": weighted_percentile(heart_by_bpm, covered * 0.90),
     }
 
 
-def _weighted_percentile(heart_by_bpm: dict, threshold: float) -> float | None:
+def weighted_percentile(heart_by_bpm: dict, threshold: float) -> float | None:
     cumulative = 0.0
     for bpm, seconds in sorted(heart_by_bpm.items()):
         cumulative += seconds

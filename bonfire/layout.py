@@ -5,8 +5,9 @@ import pandas as pd
 from dash import dcc, html
 
 from bonfire.analysis import SessionAnalysis, ZONES, zone_thresholds
+from bonfire.diary_view import diary_panel
 from bonfire.figures import DashboardFigures, ZONE_COLORS
-from bonfire.interval_view import interval_section, recovery_section
+from bonfire.interval_view import analysis_table, interval_section, recovery_section
 from bonfire.intervals import build_interval_data
 
 
@@ -37,7 +38,7 @@ def build_layout(reference_bpm: float, initial_view=None) -> html.Main:
                                     selected_className="workspace_tab_selected")
                             for label, value in (
                                 ("Analysis", "analysis"), ("Session data", "data"),
-                                ("Settings", "settings"),
+                                ("Training diary", "diary"), ("Settings", "settings"),
                             )
                         ],
                     ),
@@ -77,6 +78,10 @@ def build_layout(reference_bpm: float, initial_view=None) -> html.Main:
                         ],
                         className="card settings_card settings_panel",
                     ),
+                    diary_panel(),
+                    dcc.Store(id="diary-import-version"),
+                    dcc.Store(id="diary-reference-version"),
+                    dcc.Store(id="diary-open-request"),
                     dcc.Store(id="analysis-session-key"),
                     dcc.Store(id="interval-window"),
                     dcc.Store(id="timeline-viewport"),
@@ -139,6 +144,7 @@ def empty_session():
 
 def build_session_view(
     session: SessionAnalysis, figures: DashboardFigures, key: str = "preloaded-session",
+    *, garmin_summary: dict | None = None,
 ) -> html.Div:
     kpis = (
         ("Session duration", session.duration),
@@ -198,6 +204,12 @@ def build_session_view(
             ),
             html.Div(
                 [
+                    *([html.Details([
+                        html.Summary("Garmin activity summary"),
+                        analysis_table(("Field", "Exported value"), [
+                            (field, value) for field, value in garmin_summary.items() if value
+                        ]),
+                    ], className="card garmin_summary")] if garmin_summary else []),
                     html.Section(
                         [
                             html.H2("Heart rate zone distribution by gait"),

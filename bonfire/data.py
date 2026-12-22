@@ -1,5 +1,7 @@
 """Read and validate a single Garmin Blaze CSV export."""
 
+import base64
+import binascii
 import csv
 from io import StringIO
 from pathlib import Path
@@ -103,3 +105,21 @@ def _require_columns(columns) -> None:
     missing = [column for column in REQUIRED_COLUMNS if column not in columns]
     if missing:
         raise SessionDataError(f"Missing required columns: {', '.join(missing)}.")
+
+
+def decode_upload(contents: str, limit: int, limit_message: str) -> bytes:
+    """Decode a Dash upload while bounding the encoded and decoded sizes."""
+    if not isinstance(contents, str):
+        raise SessionDataError("The upload could not be decoded. Select one file.")
+    header, separator, encoded = contents.partition(",")
+    if not separator or not header.startswith("data:") or not header.endswith(";base64"):
+        raise SessionDataError("The upload could not be decoded. Select the file again.")
+    if len(encoded) > 4 * ((limit + 2) // 3):
+        raise SessionDataError(limit_message)
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise SessionDataError("The upload has invalid base64 data.") from error
+    if len(data) > limit:
+        raise SessionDataError(limit_message)
+    return data
