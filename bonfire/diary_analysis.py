@@ -137,3 +137,48 @@ def recovery_groups(sessions: list[dict]) -> dict[tuple[str, str, int], list[dic
         key = (session["activity_type"], recovery["gait"], int(baseline // 10) * 10)
         groups.setdefault(key, []).append(session)
     return groups
+
+
+MIN_MONTH_BOUTS = 8
+MIN_MONTH_SESSIONS = 3
+
+
+def monthly_gaits(sessions: list[dict], month: str, activity_type: str) -> list[dict]:
+    """Summarize one horse's eligible bout medians by local month and gait."""
+    groups = {gait: [] for gait in reversed(MOVING_GAITS)}
+    for session in sessions:
+        if session["started"][:7] != month or session["activity_type"] != activity_type:
+            continue
+        for bout in session["bouts"]:
+            groups[bout["gait"]].append({
+                "id": session["id"], "started": session["started"], "bout": bout,
+            })
+
+    results = []
+    for gait, points in groups.items():
+        if not points:
+            continue
+        values = [point["bout"]["median"] for point in points]
+        count = len({point["id"] for point in points})
+        q1, median, q3 = pd.Series(values).quantile([.25, .5, .75])
+        spread = q3 - q1
+        if len(points) < MIN_MONTH_BOUTS or count < MIN_MONTH_SESSIONS:
+            reason = "Too few bouts or sessions"
+        elif spread == 0:
+            reason = "Middle 50% has no spread"
+        else:
+            reason = None
+        low, high = q1 - 1.5 * spread, q3 + 1.5 * spread
+        inside = []
+        for point, value in zip(points, values):
+            if reason is None and (value < low or value > high):
+                point["flag"] = "High" if value > high else "Low"
+            else:
+                point["flag"] = None
+                inside.append(value)
+        results.append({
+            "gait": gait, "points": points, "sessions": count, "reason": reason,
+            "q1": q1, "median": median, "q3": q3,
+            "lower": min(inside), "upper": max(inside),
+        })
+    return results

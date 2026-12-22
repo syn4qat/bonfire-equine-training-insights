@@ -9,7 +9,8 @@ import pytest
 from bonfire.archive import read_archive
 from bonfire.data import SessionDataError
 from bonfire.diary import Diary
-from bonfire.diary_analysis import calendar_week, comparable_bouts, recovery_groups, weekly_totals
+from bonfire.diary_analysis import calendar_week, comparable_bouts, monthly_gaits, recovery_groups, weekly_totals
+from bonfire.diary_view import monthly_view
 
 FIXTURE = Path(__file__).parent / "fixtures" / "session.csv"
 
@@ -131,3 +132,48 @@ def test_recovery_compares_only_measurable_stops_of_similar_context():
     assert groups[("Practice", "Trot/Jog", 100)] == sessions[:2]
     assert groups[("Trail", "Trot/Jog", 100)] == [sessions[3]]
     assert groups[("Practice", "Trot/Jog", 110)] == [sessions[4]]
+
+
+def _monthly_sessions(values, count=3):
+    return [
+        {"id": str(i), "started": f"2025-02-0{i+1}T00:15:00+02:00", "activity_type": "Practice",
+         "bouts": [{"gait": "Walk", "median": bpm, "start": j * 60, "end": j * 60 + 40,
+                    "coverage": 1} for j, bpm in enumerate(values[i::count])]}
+        for i in range(count)
+    ]
+
+
+def test_monthly_gaits_isolate_local_month_activity_and_gait():
+    sessions = _monthly_sessions([40, 60, 60, 60, 65, 70, 70, 70, 100])
+    sessions[0]["bouts"].append(dict(sessions[0]["bouts"][0], gait="Trot/Jog"))
+    sessions.extend([dict(sessions[1], activity_type="Trail"),
+                     dict(sessions[1], started="2024-02-01T10:00:00+02:00")])
+    walk, trot = monthly_gaits(sessions, "2025-02", "Practice")
+    assert (walk["q1"], walk["median"], walk["q3"]) == (60, 65, 70)
+    assert (walk["lower"], walk["upper"]) == (60, 70)
+    assert len(walk["points"]) == 9
+    assert len(trot["points"]) == 1 and trot["reason"]
+    assert sorted(p["flag"] for p in walk["points"] if p["flag"]) == ["High", "Low"]
+    assert not monthly_gaits(sessions, "2025-01", "Practice")
+    figure, summary = monthly_view([walk, trot])
+    assert figure.data[1].customdata[0][0] == "0"
+    assert figure.data[1].marker.symbol.count("diamond") == 2
+    assert summary[1].children[0].children == "Review flagged bouts (2)"
+
+
+@pytest.mark.parametrize("values,count", [
+    ([20, 50, 55, 60, 65, 70, 150], 3),
+    ([20, 50, 55, 60, 65, 70, 75, 150], 2),
+    ([20, 60, 60, 60, 60, 60, 60, 150], 3),
+])
+def test_monthly_gaits_suppress_flags_without_evidence(values, count):
+    group, = monthly_gaits(_monthly_sessions(values, count), "2025-02", "Practice")
+    assert group["reason"]
+    assert not any(p["flag"] for p in group["points"])
+    assert (group["lower"], group["upper"]) == (20, 150)
+
+
+def test_values_on_monthly_fences_are_included():
+    group, = monthly_gaits(_monthly_sessions([45, 60, 60, 65, 65, 70, 70, 85]), "2025-02", "Practice")
+    assert group["reason"] is None
+    assert not any(p["flag"] for p in group["points"])

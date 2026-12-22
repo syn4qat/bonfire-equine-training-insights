@@ -47,3 +47,4 @@ The product owner confirmed that the final distance value in the tested export i
 - The weekly chart opens session choices, and an imported activity opens the existing single-session analyzer. Session data includes the Garmin summary.
 - Bout comparisons use the same horse, activity type and gait. Profiles align at bout onset and use the covered period after the first 10 seconds for summary metrics. Recovery groups use the preceding gait and 10-bpm stop range as a proxy for similar effort. Heart-rate lag, terrain and conditions can still affect comparisons.
 - The supplied archive has one horse, so tests use synthetic examples for isolation and time-zone boundaries. Horse identity currently uses the exported name.
+- Monthly heart-rate boxes compare eligible bout medians by horse, local calendar month, activity type and gait. Sparse or zero-spread groups remain visible without flags. The view uses stored bouts and requires no reimport.

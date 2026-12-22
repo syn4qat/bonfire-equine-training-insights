@@ -2,6 +2,7 @@
 
 ## Unreleased — v0.4 training diary
 
+- Added monthly heart-rate box plots by gait with high and low flags, session links and a review table.
 - Added local Garmin ZIP import with duplicate and conflicting re-export detection, an import report and a persistent SQLite diary.
 - Added per-horse heart-rate references, weekly zone and unknown time, recorded duration, distance coverage and drill-down into v0.3 Analysis.
 - Added onset-aligned cadence and heart-rate charts for comparable gait bouts, with cadence versus median heart rate and P10–P90.

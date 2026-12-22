@@ -304,3 +304,16 @@ body { margin: 0; }
     .workspace_tabs .workspace_tab { padding-inline: 5px; font-size: 13px; }
 }
 .garmin_summary summary { font-size: 19px; font-weight: 700; cursor: pointer; }
+
+.diary_month_chart { height: clamp(460px, 60vh, 680px); }
+.monthly_summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+.monthly_summary > div {
+    border-left: 3px solid var(--accent);
+    padding-left: 12px;
+    line-height: 1.5;
+}

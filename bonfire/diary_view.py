@@ -1,5 +1,6 @@
 """Dash views for the weekly diary, comparison and recovery trends."""
 
+from collections import Counter
 from datetime import datetime
 
 from dash import dcc, html
@@ -7,7 +8,10 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from bonfire.analysis import ZONES
-from bonfire.diary_analysis import MIN_BOUT_SECONDS, MOVING_GAITS, SETTLING_SECONDS, UNKNOWN_ZONE
+from bonfire.diary_analysis import (
+    MIN_BOUT_SECONDS, MIN_MONTH_BOUTS, MIN_MONTH_SESSIONS, MOVING_GAITS,
+    SETTLING_SECONDS, UNKNOWN_ZONE,
+)
 from bonfire.figures import ZONE_COLORS
 from bonfire.interval_view import analysis_table
 from bonfire.intervals import RECOVERY_CHECKPOINTS
@@ -51,6 +55,32 @@ def diary_panel():
                     html.Button("Open in Analysis", id="diary-open", className="diary_button", disabled=True),
                 ], className="diary_controls"),
                 html.Div(id="diary-session-table"),
+            ], className="card"),
+            html.Section([
+                html.H2("Monthly heart rate by gait"),
+                html.Div([
+                    _field("Month", dcc.Dropdown(id="diary-month", clearable=False)),
+                    _field("Activity type", dcc.Dropdown(id="diary-month-type", clearable=False)),
+                ], className="diary_controls diary_compare_controls"),
+                html.P(
+                    "Each dot shows the median heart rate of one sustained bout. "
+                    "The box covers the middle half of the month’s values. "
+                    "Diamonds mark unusually high or low bouts. Click a point to open its session.",
+                    className="section_note",
+                ),
+                html.Div(id="diary-month-summary", role="status"),
+                _graph("diary-month-chart", "diary_month_chart"),
+                html.Details([
+                    html.Summary("How are unusual bouts identified?"),
+                    html.P(
+                        f"Continuous bouts need {MIN_BOUT_SECONDS} seconds and 90% heart rate coverage "
+                        f"after the first {SETTLING_SECONDS} seconds. Each bout counts once. "
+                        f"Flags require {MIN_MONTH_BOUTS} bouts across {MIN_MONTH_SESSIONS} sessions "
+                        "and a box wider than zero. A diamond lies more than 1.5 box widths beyond "
+                        "either edge. Effort, terrain and sensor errors can all affect heart rate.",
+                        className="section_note",
+                    ),
+                ]),
             ], className="card"),
             html.Section([
                 html.H2("Compare gait bouts"),
@@ -301,3 +331,70 @@ def _graph(graph_id, class_name, figure=None):
 
 def _number(value):
     return f"{value:.1f}" if value is not None else "—"
+
+
+def monthly_view(groups: list[dict]):
+    if not groups:
+        return empty_figure("No eligible bouts for this selection."), None
+    figure = go.Figure()
+    labels, summaries, flagged = [], [], []
+    for index, group in enumerate(groups):
+        gait, points = group["gait"], group["points"]
+        labels.append(gait.replace("Canter/Light", "Canter/<br>Light"))
+        figure.add_box(
+            x=[index - .16], q1=[group["q1"]], median=[group["median"]], q3=[group["q3"]],
+            lowerfence=[group["lower"]], upperfence=[group["upper"]],
+            width=.26, orientation="v", boxpoints=False, name=gait,
+            line_color=PLOT_COLORS[0], fillcolor="#cce9df", hoverinfo="skip",
+        )
+        flags = Counter(point["flag"] for point in points)
+        status = group["reason"] or ", ".join(
+            f"{flags[key]} {key.lower()}" for key in ("High", "Low") if flags[key]
+        ) or "No unusual bouts"
+        summaries.append(html.Div([
+            html.Strong(gait), html.Div(status),
+            html.Small(f'{len(points)} bouts · {group["sessions"]} sessions · {group["median"]:g} bpm median'),
+        ]))
+        # Spread ties sideways so repeated integer readings remain selectable.
+        totals = Counter(point["bout"]["median"] for point in points)
+        seen = Counter()
+        xs, ys, details, colors, symbols, sizes = [], [], [], [], [], []
+        for point in points:
+            bout, flag = point["bout"], point["flag"]
+            bpm = bout["median"]
+            offset = (seen[bpm] - (totals[bpm] - 1) / 2) * min(.07, .32 / totals[bpm])
+            seen[bpm] += 1
+            xs.append(index + .16 + offset)
+            ys.append(bpm)
+            details.append([
+                point["id"], session_label(point), clock(bout["start"]), clock(bout["end"]),
+                flag or "Bout", bout["coverage"],
+            ])
+            if flag:
+                flagged.append((
+                    gait, flag, f"{bpm:g}", session_label(point), clock(bout["start"]), clock(bout["end"]),
+                ))
+            colors.append("#bf5a28" if flag else "#305eae")
+            symbols.append("diamond" if flag else "circle")
+            sizes.append(13 if flag else 8)
+        figure.add_scatter(
+            x=xs, y=ys, mode="markers", name=gait, customdata=details,
+            marker=dict(color=colors, symbol=symbols, size=sizes, line=dict(width=.6, color="white")),
+            hovertemplate=(
+                "<b>%{fullData.name} · %{customdata[4]} · %{y:g} bpm</b><br>"
+                "%{customdata[1]}<br>%{customdata[2]} – %{customdata[3]} elapsed<br>"
+                "%{customdata[5]:.0%} HR coverage<extra></extra>"
+            ),
+        )
+    figure.update_layout(
+        showlegend=False, clickmode="event", yaxis_title="Median heart rate (bpm)",
+        xaxis=dict(tickvals=list(range(len(groups))), ticktext=labels,
+                   range=[-.5, len(groups) - .5], zeroline=False, showgrid=False),
+    )
+    summary = [html.Div(summaries, className="monthly_summary")]
+    if flagged:
+        summary.append(html.Details([
+            html.Summary(f"Review flagged bouts ({len(flagged)})"),
+            analysis_table(("Gait", "Flag", "Median (bpm)", "Session", "From", "To"), flagged),
+        ]))
+    return _style(figure), summary

@@ -13,9 +13,9 @@ from bonfire.analysis import analyze_session
 from bonfire.archive import MAX_ARCHIVE_BYTES, read_archive
 from bonfire.data import SessionDataError, decode_upload, parse_session_csv
 from bonfire.diary import Diary
-from bonfire.diary_analysis import calendar_week, recovery_groups, weekly_totals
+from bonfire.diary_analysis import calendar_week, monthly_gaits, recovery_groups, weekly_totals
 from bonfire.diary_view import (
-    clock, comparison_view, recovery_view, session_label, session_table, weekly_figure, weekly_overview,
+    clock, comparison_view, monthly_view, recovery_view, session_label, session_table, weekly_figure, weekly_overview,
 )
 from bonfire.intervals import build_interval_data
 
@@ -162,15 +162,59 @@ def register_diary_callbacks(app, diary: Diary) -> None:
         Output("zone-reference", "value"),
         Output("session-upload", "contents"),
         Input("diary-open", "n_clicks"),
+        Input("diary-month-chart", "clickData"),
         State("diary-session", "value"),
         prevent_initial_call=True,
     )
-    def open_session(clicks, key):
-        activity = diary.activity(key) if clicks and key else None
+    def open_session(clicks, click, key):
+        if ctx.triggered_id == "diary-month-chart":
+            if not click or not click.get("points") or not click["points"][0].get("customdata"):
+                raise PreventUpdate
+            key = click["points"][0]["customdata"][0]
+        elif not clicks:
+            raise PreventUpdate
+        activity = diary.activity(key) if key else None
         if activity is None:
             raise PreventUpdate
         details, _ = activity
         return {"id": key, "request": uuid4().hex}, "analysis", diary.reference(details["horse"]), None
+
+    @app.callback(
+        Output("diary-month", "options"),
+        Output("diary-month", "value"),
+        Input("diary-horse", "value"),
+        Input("diary-import-version", "data"),
+        State("diary-month", "value"),
+    )
+    def list_months(horse, _version, current):
+        months = sorted({s["started"][:7] for s in diary.sessions(horse)}, reverse=True) if horse else []
+        return months, current if current in months else next(iter(months), None)
+
+    @app.callback(
+        Output("diary-month-type", "options"),
+        Output("diary-month-type", "value"),
+        Input("diary-horse", "value"),
+        Input("diary-month", "value"),
+        Input("diary-import-version", "data"),
+        State("diary-month-type", "value"),
+    )
+    def month_types(horse, month, _version, current):
+        sessions = diary.sessions(horse) if horse else []
+        counts = Counter(s["activity_type"] for s in sessions if s["started"][:7] == month)
+        types = [name for name, _ in counts.most_common()]
+        return types, current if current in types else next(iter(types), None)
+
+    @app.callback(
+        Output("diary-month-chart", "figure"),
+        Output("diary-month-summary", "children"),
+        Input("diary-horse", "value"),
+        Input("diary-month", "value"),
+        Input("diary-month-type", "value"),
+        Input("diary-import-version", "data"),
+    )
+    def month_chart(horse, month, activity_type, _version):
+        sessions = diary.sessions(horse) if horse else []
+        return monthly_view(monthly_gaits(sessions, month, activity_type))
 
     @app.callback(
         Output("diary-bouts", "options"),
