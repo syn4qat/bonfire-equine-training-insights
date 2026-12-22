@@ -2,7 +2,7 @@
 
 Explore your horse’s heart rate, gait and stride frequency from Garmin Blaze exports. Open one ride to inspect a transition, or build a local training diary to see which bouts stand out over a month.
 
-**v0.4 development preview** · [Get started](#get-started) · [Training diary](#use-the-training-diary) · [Interval analysis](#analyze-a-training-interval) · [Calculation guide](#reading-the-dashboard)
+**v0.4.0** · [Get started](#get-started) · [Training diary](#use-the-training-diary) · [Interval analysis](#analyze-a-training-interval) · [Calculation guide](#reading-the-dashboard)
 
 ![Monthly heart rate distributions for walk, trot and canter with three high trot bouts marked by orange diamonds](docs/screenshots/monthly.png)
 
@@ -15,7 +15,6 @@ Use Python 3.11 or newer. GitHub Actions uses Python 3.12.
 ```bash
 git clone https://github.com/syn4qat/bonfire-equine-training-insights.git
 cd bonfire-equine-training-insights
-git switch feature/bonfire-v0.4
 python -m venv .venv
 source .venv/bin/activate  # PowerShell users, use the command below instead
 python -m pip install -r requirements.txt

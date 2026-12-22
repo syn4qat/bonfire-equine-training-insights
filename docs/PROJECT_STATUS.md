@@ -40,7 +40,8 @@ The product owner confirmed that the final distance value in the tested export i
 - Gait statistics report assigned seconds, heart-rate coverage, the time-weighted mean and P10/P90, and the observed minimum and maximum. Heart rate can lag gait.
 - Recovery is a session-level reading for the final continuous recorded no-stride period after movement. Checkpoints require recorded stride and heart-rate coverage. This applies independently of Garmin recovery settings.
 - Interval distance requires recorded readings at both selected bounds and nondecreasing readings in between. The interpretation relies on cumulative distance.
-## v0.4 in development
+
+## v0.4.0 training diary
 
 - The training diary imports paired Garmin Blaze files from a direct ZIP or a single wrapper ZIP into local SQLite. It retains the original summary and time series, and reports duplicate, conflicting and invalid activities.
 - Weekly zone estimates use one saved reference per horse. The archive has timestamp offsets, so weeks follow the local activity start dates. The diary exposes unknown heart-rate time, edge-week uncertainty and distance coverage.
@@ -48,3 +49,7 @@ The product owner confirmed that the final distance value in the tested export i
 - Bout comparisons use the same horse, activity type and gait. Profiles align at bout onset and use the covered period after the first 10 seconds for summary metrics. Recovery groups use the preceding gait and 10-bpm stop range as a proxy for similar effort. Heart-rate lag, terrain and conditions can still affect comparisons.
 - The supplied archive has one horse, so tests use synthetic examples for isolation and time-zone boundaries. Horse identity currently uses the exported name.
 - Monthly heart-rate boxes compare eligible bout medians by horse, local calendar month, activity type and gait. Sparse or zero-spread groups remain visible without flags. The view uses stored bouts and requires no reimport.
+
+### v0.4.0 verification
+
+The product owner approved the diary and comparison workflow for merge. All 59 local tests passed under Python 3.12 and the dependency check passed. Chromium checks covered desktop and mobile layouts, monthly flags and opening a session from the chart. The README screenshots use synthetic sessions.

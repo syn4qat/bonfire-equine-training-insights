@@ -29,6 +29,8 @@ Current work combines gait, heart rate, and stride frequency in the same explora
 
 ## v0.4 training diary and comparisons
 
+Implementation complete and approved for merge. Further validation of the exploratory thresholds across horses remains open.
+
 The archived Runalyze project groups pace with heart rate, compares splits, and aggregates activity by calendar week. Choochoo demonstrates a training diary and calendar. For Bonfire, use these ways to navigate and compare sessions while retaining equine measures and their units. [Runalyze pace and heart rate](https://github.com/Runalyze/Runalyze/blob/archive/inc/core/View/Activity/Plot/PaceAndHeartrate.php) · [Runalyze splits](https://github.com/Runalyze/Runalyze/blob/archive/inc/core/View/Splits/Table.php) · [Runalyze weekly chart](https://github.com/Runalyze/Runalyze/blob/archive/inc/draw/class.PlotWeekSumData.php) · [Choochoo training diary](https://github.com/andrewcooke/choochoo)
 
 1. **Comparable repetitions.** Adapt running splits to a few manually chosen or click-selected bouts. Align them by seconds since onset and compare cadence, median or percentile HR, and coverage for the same gait. Keep the samples around onset visible so heart-rate lag can be interpreted. Compare pace or speed only for export variants that provide trustworthy distance or speed.

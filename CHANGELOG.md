@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v0.4 training diary
+## v0.4.0 — Training diary
 
 - Added monthly heart-rate box plots by gait with high and low flags, session links and a review table.
 - Added local Garmin ZIP import with duplicate and conflicting re-export detection, an import report and a persistent SQLite diary.
